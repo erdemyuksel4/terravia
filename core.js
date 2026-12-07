@@ -25,38 +25,42 @@ const C=(name,group,land,house,baseRent,rentStep)=>{
 const S=(name)=>({name,type:'SpecialCity',group:'Tourism',land:200,house:0,lm:0,baseRent:RESORT_RENTS[0],rentStep:0,rent:RESORT_RENTS[0],rents:RESORT_RENTS});
 const T=(name,type)=>({name,type,group:null,land:0,house:0,lm:0,baseRent:0,rentStep:0,rent:0,rents:null});
 export const TILE_DEFS=[
-  // Kenar 0 (0..7): Baslangic -> Kayip Ada (ev/otel = 100K)
+  // Kenar 0 (0..7 — sol kenar, alttan yukari; ev/otel = 100K)
   T('Başlangıç','Start'),
   C("Xi'an",'China',60,100,15,35),
   C('Şanghay','China',60,100,15,40),
   C('Pekin','China',80,100,20,45),
-  S('Bali'),T('Şans Kartı','Chance'),
+  S('Bali'),
   C('Kyoto','Japan',100,100,25,50),
+  T('Şans Kartı','Chance'),
   C('Tokyo','Japan',120,100,30,55),
-  // Kenar 1 (8..15): Kayip Ada -> Dunya Festivali (ev/otel = 150K)
+  // Kenar 1 (8..15 — ust kenar, soldan saga; ev/otel = 150K)
   T('Kayıp Ada','IslandPrison'),
   C('Luksor','Egypt',140,150,35,65),
+  T('Şans Kartı','Chance'),
   C('Gize','Egypt',160,150,40,70),
-  S('Santorini'),T('Şans Kartı','Chance'),
+  S('Santorini'),
   C('Pisa','Italy',180,150,45,75),
   C('Venedik','Italy',180,150,45,75),
   C('Roma','Italy',200,150,50,85),
-  // Kenar 2 (16..23): Dunya Festivali -> Havalimani (ev/otel = 200K)
+  // Kenar 2 (16..23 — sag kenar, ustten asagi; ev/otel = 200K)
   T('Dünya Festivali','WorldChampionship'),
   C('Mont Saint-Michel','France',220,200,55,95),
   C('Paris','France',240,200,60,105),
-  S('Antalya'),T('Şans Kartı','Chance'),
+  S('Antalya'),
   C('Efes','Turkey',260,200,65,115),
+  T('Şans Kartı','Chance'),
   C('Kapadokya','Turkey',260,200,65,115),
   C('İstanbul','Turkey',280,200,70,125),
-  // Kenar 3 (24..31): Havalimani -> Baslangic (ev/otel = 250K)
+  // Kenar 3 (24..31 — alt kenar, sagdan sola; ev/otel = 250K)
   T('Havalimanı','Airport'),
   C('Salisbury','England',300,250,80,140),
+  T('Şans Kartı','Chance'),
   C('Londra','England',320,250,85,150),
-  S('Maldivler'),T('Şans Kartı','Chance'),
+  S('Maldivler'),
   C('San Francisco','USA',350,250,95,165),
-  C('New York','USA',400,250,110,185),
   T('Vergi Dairesi','TaxOffice'),
+  C('New York','USA',400,250,110,185),
 ];
 
 export const CHANCE_CARDS=[

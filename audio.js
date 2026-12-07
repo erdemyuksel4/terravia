@@ -132,11 +132,20 @@ function build(){
   clips.coinPay=make(.4,t=>tone(t,440,10)*.3+tone(t-.11,329.63,9)*.3);
   clips.build=make(.5,t=>tone(t,196,18)*.4+tone(t-.09,261.63,14)*.3+tone(t-.18,392,10)*.22);
   clips.cardFlip=make(.22,t=>n2()*S(t/.22*PI)*.45);
-  clips.turnBell=make(.7,t=>tone(t,523.25,6)*.28+tone(t-.12,659.25,5)*.22);
-  clips.tick=make(.08,t=>tone(t,520,60)*.2);
+  // Telefon/zil benzeri cift tonlar kaldirildi: yumusak tek ahsap dokunus
+  clips.turnBell=make(.09,t=>marimba(t,420,30)*.18);
+  clips.tick=make(.04,t=>marimba(t,310,70)*.12);
   clips.bankrupt=make(.9,t=>tone(t,220,5)*.25+tone(t-.18,174.61,5)*.25+tone(t-.36,130.81,4)*.3);
   clips.victory=make(1.6,t=>[261.63,329.63,392,523.25,659.25].reduce((v,f,n)=>v+tone(t-n*.17,f,n===4?2.5:5)*.22,0));
   clips.click=make(.05,t=>tone(t,330,90)*.25);
+  // Yikim sesi: tok cokme + ahsap kirilma + toz ruzgari
+  const nd=softNoise(808,.18);
+  clips.demolish=make(.58,t=>{
+    const thump=tone(t,105-t*55,10)*.48+tone(t-.07,82,12)*.36;
+    const crack=tone(t-.03,240,42)*.22+tone(t-.12,190,38)*.18+tone(t-.21,150,34)*.15;
+    const dust=nd()*X(-t*5.5)*.42;
+    return thump+crack+dust;
+  });
   // ucak: yalniz ilk kalkis aninda kisa (1.5 sn), yumusak fade-out'lu hafif ses; ucus/inis sesi yok
   const takeoff=(sec,f0,f1,seed)=>{const nz=softNoise(seed,.14);let ph=0;return make(sec,t=>{
     const k=t/sec,f=f0+(f1-f0)*k;ph+=2*PI*f/SR;
@@ -144,12 +153,12 @@ function build(){
     return (nz()*.55+(S(ph)+.35*S(ph*2.01))*.06)*attack*fadeOut*.45;
   })};
   clips.planeTake=takeoff(1.5,85,175,91);
-  clips.horn=make(1.7,t=>{const on=(t<.55)||(t>.75&&t<1.6)?1:0,env=on*Math.min(1,(t%.75)/.08+.2);return (S(t*2*PI*146.8)+S(t*2*PI*185)+.4*S(t*2*PI*293.6))*.11*env});
+  // Eski telefon/sis kornasi benzeri cift tonlu "horn" kaldirildi
   const nj=softNoise(5,.06);
-  clips.jail=make(1.1,t=>tone(t,880,14)*.18+tone(t,1318,18)*.12+tone(t-.16,740,12)*.2+nj()*S(t/1.1*PI)*.7);
+  clips.jail=make(.65,t=>tone(t,180,10)*.26+tone(t-.12,140,9)*.22+nj()*S(t/.65*PI)*.42);
   clips.fanfare=make(1.3,t=>[392,392,523.25,659.25,783.99].reduce((v,f,n)=>v+tone(t-[0,.14,.28,.46,.66][n],f,n===4?3:7)*.2,0));
   clips.huff=make(.3,t=>{const f=190-t*320;return (S(t*2*PI*f)+.5*S(t*2*PI*f*2)+.3*S(t*2*PI*f*3))*.2*S(t/.3*PI)});
-  let wp=0;clips.whistle=make(.55,t=>{const f=t<.22?900+t*2600:1500-(t-.22)*1700;wp+=2*PI*f/SR;return S(wp)*.16*(t<.2||t>.26?1:0)});
+  clips.whistle=make(.16,t=>marimba(t,520,22)*.14+marimba(t-.06,620,24)*.12);
   clips.laugh=make(.6,t=>[0,.13,.26,.39].reduce((v,d,i)=>v+tone(t-d,520-i*40,22)*.25,0));
   const ns=softNoise(77,.32);
   clips.fruitSplat=make(.15,t=>(ns()*X(-t*28)*.42+S(t*2*PI*(250-t*1100))*X(-t*22)*.26)*S(Math.min(1,t/.15)*PI));
@@ -180,7 +189,7 @@ export function setBgmMode(mode){
   applyBgmCrossfade();
 }
 export const getBgmMode=()=>bgmMode;
-const VOL={diceRoll:.8,diceLand:.8,pawnHop:.35,pawnLand:.5,coinGain:.8,coinPay:.7,build:.75,cardFlip:.55,turnBell:.6,tick:.45,bankrupt:.8,victory:.85,click:.35,planeTake:.30,horn:.5,jail:.7,fanfare:.7,huff:.7,whistle:.6,laugh:.65,fruitSplat:.26,invGrumble:.22,invCheer:.24,invParty:.26};
+const VOL={diceRoll:.8,diceLand:.8,pawnHop:.35,pawnLand:.5,coinGain:.8,coinPay:.7,build:.75,demolish:.72,cardFlip:.55,turnBell:.34,tick:.24,bankrupt:.8,victory:.85,click:.35,planeTake:.30,jail:.55,fanfare:.7,huff:.65,whistle:.35,laugh:.65,fruitSplat:.26,invGrumble:.22,invCheer:.24,invParty:.26};
 export function sfx(name,pitch=1){
   if(!ctx||muted||sfxVol<=0.001||!clips[name])return;
   const s=ctx.createBufferSource();s.buffer=clips[name];s.playbackRate.value=pitch*(.98+Math.random()*.04);

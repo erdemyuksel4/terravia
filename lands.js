@@ -53,13 +53,14 @@ function noise(x,y){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx
   return (hash(xi,yi)*(1-u)+hash(xi+1,yi)*u)*(1-v)+(hash(xi,yi+1)*(1-u)+hash(xi+1,yi+1)*u)*v}
 const rng=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647;
 function segDist(px,pz,ax,az,bx,bz){const dx=bx-ax,dz=bz-az,t=clamp(((px-ax)*dx+(pz-az)*dz)/(dx*dx+dz*dz||1));return Math.hypot(px-ax-dx*t,pz-az-dz*t)}
+function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25}
 
 // sicak hava balonu: yukselip alcalir ve vadinin ustunde dolasir (model olculerinde)
 export function floatBalloon(b,i,t){
   b.position.set(Math.sin(t/2300+i*2.2)*.28,.22+Math.sin(t/1300+i*2.1)*.22,Math.cos(t/2900+i*1.7)*.24);
 }
 
-export function createLands({world,renderer,topY,size,quad,tween,getModel,monumentFor,groups,colors,onWonder,onHotelComplete,groupSize,addIslandHouse,removeIslandHouse}){
+export function createLands({world,renderer,topY,size,quad,tween,getModel,monumentFor,groups,colors,onWonder,onHotelComplete,groupSize,addIslandHouse,removeIslandHouse,drawPlaza}){
   const SEA=topY-.035,LAND=topY+.055,BED=topY-.19,PLAZA=1.4,HALF=size/2,SLOT_MAX=HALF-1.32; // tum yapilar kare halkasinin icinde kalir
   renderer.localClippingEnabled=true;
 
@@ -88,10 +89,23 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   const inScene=(pi,x,z)=>{for(const c of cities.values())if(c.pi===pi&&isIst(c)&&Math.abs(x-c.x)<1.02&&z-c.z>-.42&&z-c.z<.58)return true;return false};
   const cities=new Map();       // kare indisi -> sehir
   const qLists=quad.map(()=>[]); // her compute() oncesi guncellenen onbellekli liste (14k kopyalama yok)
+  const qLinks=quad.map(()=>[]); // yakin veya ayni ulke sehirleri arasindaki kara/kumsal kopruleri
   function refreshQLists(){
     for(let pi=0;pi<quad.length;pi++){
       const dst=qLists[pi];dst.length=0;
       for(const c of slots[pi])if(c)dst.push(c);
+      const lks=qLinks[pi];lks.length=0;
+      for(let a=0;a<dst.length;a++){
+        const ca=dst[a];
+        for(let b=a+1;b<dst.length;b++){
+          const cb=dst[b];
+          const d=Math.hypot(ca.x-cb.x,ca.z-cb.z);
+          const sameCountry=!!(ca.def?.group&&ca.def.group===cb.def?.group);
+          if((sameCountry&&d<=4.35)||d<=2.95){
+            lks.push({ax:ca.x,az:ca.z,bx:cb.x,bz:cb.z,w:sameCountry?.86:.64,k:sameCountry?.68:.50});
+          }
+        }
+      }
     }
   }
   const all=pi=>slots[pi].filter(Boolean);
@@ -115,11 +129,18 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     // kiyi cizgisini dogal gostermek icin koordinatlari gurultuyle kaydir
     const wx=x+(noise(x*1.7+11,z*1.7)-.5)*.75+(noise(x*5,z*5+3)-.5)*.2;
     const wz=z+(noise(x*1.7,z*1.7+29)-.5)*.75+(noise(x*5+7,z*5)-.5)*.2;
-    // baslangicta toprak yok: her sehir yalniz secilen konumda kendi adasi olarak yukselir (yakin adalar dogalca birlesir)
+    // baslangicta toprak yok: her sehir yalniz secilen konumda kendi adasi olarak yukselir; yakin/ayni ulke adalari kara koprusuyle tek adaya kaynasir
     let sd=9;
     const list=qLists[pi];
     for(const c of list){
-      sd=Math.min(sd,Math.hypot(wx-c.x,wz-c.z)-(c.bio.water==='strait'?1.72:1.32));
+      const dC=Math.hypot(wx-c.x,wz-c.z)-(c.bio.water==='strait'?1.74:1.38);
+      sd=sd>8?dC:smin(sd,dC,.72);
+    }
+    const lks=qLinks[pi];
+    for(let li=0;li<lks.length;li++){
+      const lk=lks[li];
+      const dL=segDist(wx,wz,lk.ax,lk.az,lk.bx,lk.bz)-lk.w;
+      sd=smin(sd,dL,lk.k);
     }
     const wall=wonders.size?lineDist(pi,x,z,['wall','road','field']):9;
     const nile=wonders.size?lineDist(pi,x,z,['river']):9;
@@ -234,13 +255,17 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   const water=new THREE.Mesh(new THREE.PlaneGeometry(size-.04,size-.04).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:'#4fb6cf',map:waves,transparent:true,opacity:.78,roughness:.18,metalness:.1}));
   water.position.y=SEA;water.receiveShadow=true;world.add(water);
 
-  // ortadaki zar meydani: tas adacik
+  // ortadaki zar meydani: tas adacik (secilen Terravia Pusula Adasi logosu)
   {
-    const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
-    x.fillStyle='#d8ccb0';x.fillRect(0,0,512,512);
-    const r=rng(31);for(let i=0;i<500;i++){x.fillStyle=`rgba(${120+r()*60|0},${105+r()*50|0},${80+r()*40|0},.28)`;x.beginPath();x.arc(r()*512,r()*512,6+r()*14,0,7);x.fill()}
-    x.fillStyle='#5a4630';x.textAlign='center';x.font='700 76px TourFont';x.fillText('TERRAVIA',256,282);
-    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+    const c=document.createElement('canvas');c.width=c.height=1024;
+    if(drawPlaza){
+      drawPlaza(c);
+    }else{
+      const x=c.getContext('2d');
+      x.fillStyle='#d8ccb0';x.fillRect(0,0,1024,1024);
+      x.fillStyle='#5a4630';x.textAlign='center';x.font='700 140px TourFont';x.fillText('TERRAVIA',512,540);
+    }
+    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy?.()||8);
     const stone=new THREE.MeshStandardMaterial({color:'#a89878',roughness:.9});
     const isle=new THREE.Mesh(new THREE.CylinderGeometry(PLAZA,PLAZA+.12,.24,48),[stone,new THREE.MeshStandardMaterial({map:tex,roughness:.85}),stone]);
     isle.position.y=topY+.03-.12;isle.rotation.y=Math.PI/2;isle.receiveShadow=true;world.add(isle);
@@ -418,7 +443,24 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
 
   const reserved=new Map(); // kare indisi -> oyuncunun sectigi yuva
   const open=(pi,k)=>{if(slots[pi][k])return false;const {x,z}=slotPos(pi,k);return lineDist(pi,x,z,PATHS)>.65};
-  const firstFree=pi=>{for(let k=0;k<order.length;k++)if(open(pi,k))return k;let k=0;while(slots[pi][k])k++;return k};
+  const firstFree=(pi,group=null)=>{
+    // Ayni ulkeden mevcut sehir varsa ona yakin komsu yuvayi sec ki ulke adasi dogalca kaynassin
+    if(group){
+      const kin=all(pi).filter(c=>c.def?.group===group);
+      if(kin.length){
+        let best=-1,bestD=1e9;
+        for(let k=0;k<order.length;k++){
+          if(!open(pi,k))continue;
+          const p=slotPos(pi,k);
+          const d=Math.min(...kin.map(c=>Math.hypot(p.x-c.x,p.z-c.z)));
+          if(d<bestD){bestD=d;best=k}
+        }
+        if(best>=0)return best;
+      }
+    }
+    for(let k=0;k<order.length;k++)if(open(pi,k))return k;
+    let k=0;while(slots[pi][k])k++;return k;
+  };
   let activePickCancel=null;
   // bos yuvalara renkli konum isareti koyar, oyuncu birine tiklayinca yuva numarasini dondurur
   function pick(pi,camera,dom,timeout=30000){
@@ -464,7 +506,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   function cancelPick(){if(activePickCancel)activePickCancel()}
 
   function found(i,def,pi){
-    let k=reserved.get(i);reserved.delete(i);if(k===undefined||slots[pi][k])k=firstFree(pi);
+    let k=reserved.get(i);reserved.delete(i);if(k===undefined||slots[pi][k])k=firstFree(pi,def?.group||null);
     const {x,z}=slotPos(pi,k),bio=BIOME[def.name]||DEF;
     const c={i,def,pi,k,x,z,bio,mx:clamp(x+(bio.water==='strait'&&def.name!=='İstanbul'?-.38:0),-(HALF-1.18),HALF-1.18),mz:clamp(z,-(HALF-1.18),HALF-1.18),props:[],houses:[],houseSpots:[],level:0};
     if(def.name==='İstanbul')c.tz=clamp(z+(z+1.05<HALF-1.05?.98:-.98),-(HALF-1.0),HALF-1.0);
@@ -791,6 +833,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     setTeams,
     setQuality,
     getSlots,
+    cityPos:i=>{const c=cities.get(i);return c?new THREE.Vector3(c.mx,LAND,c.mz):null},
     // kare durumu degistiginde cagrilir
     async sync(i,def,owner,level,animate=true){
       let c=cities.get(i),changed=false;

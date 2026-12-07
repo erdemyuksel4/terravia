@@ -5,13 +5,14 @@ import {MTLLoader} from 'three/addons/loaders/MTLLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as skClone} from 'three/addons/utils/SkeletonUtils.js';
-import {initAudio,sfx,toggleMute,isMuted,setSfxVolume,setBgmVolume,setBgmMode,getBgmMode,audioStats} from './audio.js?v=9';
+import {initAudio,sfx,toggleMute,isMuted,setSfxVolume,setBgmVolume,setBgmMode,getBgmMode,audioStats} from './audio.js?v=10';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createDirector} from './action.js?v=4';
-import {createLands,floatBalloon} from './lands.js?v=26';
+import {createLands,floatBalloon} from './lands.js?v=28';
 import {createInvestors} from './investors.js?v=8';
 import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=4';
-import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,eligibleStartBuildCities,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=10';
+import {drawHighResTile,drawTerraviaPlaza} from './tiles_art.js?v=2';
+import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,eligibleStartBuildCities,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=11';
 
 const $=s=>document.querySelector(s);
 const escHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -24,7 +25,8 @@ const SKIP_MENU=URL_AUTO||URL_SPEED>0;
 
 /* ========================================================= kalici ayarlar + duraklatma */
 const SETTINGS_KEY='gg-settings';
-const SAVE_KEY='gg-save-v1';
+const SAVE_KEY='gg-save-v2'; // yeni saat-yonu kare dizilimiyle uyumsuz eski kayitlar otomatik temizlenir
+try{localStorage.removeItem('gg-save-v1')}catch(_){}
 const DEFAULT_SETTINGS={sfxVol:80,bgmVol:70,speed:1,actionCam:false,poseCam:true,investorsOn:true,quality:'auto'};
 function loadSettings(){
   try{
@@ -207,13 +209,16 @@ const DEFAULT_CONFIG=()=>({
 /* ======================================================================= sahne */
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 const MAX_ANISO=Math.min(16,renderer.capabilities.getMaxAnisotropy?.()||8);
-// Kalite kademesi: 0=Yuksek (2048 golge, tam DPR), 1=Orta (1024 golge, tam DPR), 2=Golgesiz (tam DPR), 3=Dusuk DPR (1.0 cap, son care)
+// Kalite kademesi + piksel butcesi (~2560x1440 esdegeri ust sinir: tam ekranda/F11'de akici performans, yazilar jilet gibi)
+const MAX_RENDER_PIXELS=2560*1440;
 let autoTier=0,activeTier=0,lastDpr=0,fpsEma=16.6,slowAccum=0;
 function getTargetDpr(){
   const dpr=Math.max(1,window.devicePixelRatio||1);
-  if(settings.quality==='high')return Math.min(dpr,2);
-  if(settings.quality==='low')return Math.min(dpr,1.25);
-  return activeTier>=3?1:Math.min(dpr,2);
+  const maxCap=settings.quality==='low'?1.25:2;
+  const budget=Math.sqrt(MAX_RENDER_PIXELS/Math.max(1,innerWidth*innerHeight));
+  const capped=Math.max(1,Math.min(maxCap,budget));
+  if(settings.quality==='auto'&&activeTier>=3)return 1;
+  return Math.min(dpr,capped);
 }
 function applyRendererTier(){
   const tier=settings.quality==='high'?0:(settings.quality==='low'?2:autoTier);
@@ -266,17 +271,27 @@ ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;sc
 
 /* ================================================================ tahta olculeri */
 const CORNER=3.2,PER=LINE-1,CW=11.6/PER,TL=2.4,SIDE=2*CORNER+PER*CW,HALF=SIDE/2,TOPY=.1;
-function slotXZ(i){ // Unity BoardView3D.GetTileSlotPosition -> three (z isareti ters)
+// Saat yonunde dizilim: Baslangic (0) sol altta, ilk hamle sol kenardan YUKARI (-z), sonra ust (+x), sag (+z), alt (-x)
+function slotXZ(i){
   const side=Math.floor(i/LINE),s=i%LINE,co=CORNER/2;let x,z;
-  if(side===0){if(s===0){x=-HALF+co;z=-HALF+co}else{x=-HALF+CORNER+(s-.5)*CW;z=-HALF+TL/2}}
-  else if(side===1){if(s===0){x=HALF-co;z=-HALF+co}else{z=-HALF+CORNER+(s-.5)*CW;x=HALF-TL/2}}
-  else if(side===2){if(s===0){x=HALF-co;z=HALF-co}else{x=HALF-CORNER-(s-.5)*CW;z=HALF-TL/2}}
-  else{if(s===0){x=-HALF+co;z=HALF-co}else{z=HALF-CORNER-(s-.5)*CW;x=-HALF+TL/2}}
-  return new THREE.Vector3(x,0,-z);
+  if(side===0){
+    if(s===0){x=-HALF+co;z=HALF-co}
+    else{x=-HALF+TL/2;z=HALF-CORNER-(s-.5)*CW}
+  }else if(side===1){
+    if(s===0){x=-HALF+co;z=-HALF+co}
+    else{x=-HALF+CORNER+(s-.5)*CW;z=-HALF+TL/2}
+  }else if(side===2){
+    if(s===0){x=HALF-co;z=-HALF+co}
+    else{x=HALF-TL/2;z=-HALF+CORNER+(s-.5)*CW}
+  }else{
+    if(s===0){x=HALF-co;z=HALF-co}
+    else{x=HALF-CORNER-(s-.5)*CW;z=HALF-TL/2}
+  }
+  return new THREE.Vector3(x,0,z);
 }
-const ROT=[Math.PI,-Math.PI/2,0,Math.PI/2]; // yerel +z = tahta merkezine
-const tileRot=i=>ROT[Math.floor(i/LINE)];
+const ROT=[Math.PI/2,0,-Math.PI/2,Math.PI]; // yerel +z = tahta merkezine (isim seridi ic kenarda!)
 const isCorner=i=>i%LINE===0;
+const tileRot=i=>isCorner(i)?Math.PI:ROT[Math.floor(i/LINE)]; // koseler kameradan daima duz okunur
 
 /* ====================================================================== motor */
 const MODE=URL_PARAMS.get('mode')||'classic';
@@ -346,154 +361,7 @@ function drawCornerIcon(x,type,W,H){
   x.restore();
 }
 function drawTileCanvas(t){
-  // 2'nin kuvveti yuksek cozunurluk (512x1024 kenar, 1024x1024 kose) -> tum tarayicilarda 480p bulanikligi olmadan keskin mipmap
-  const def=t.def,i=t.i,corner=isCorner(i),W=corner?640:330,H=corner?640:480;
-  const CW_PX=corner?1024:512,CH_PX=1024;
-  const c=t.texCanvas;
-  if(c.width!==CW_PX||c.height!==CH_PX){c.width=CW_PX;c.height=CH_PX}
-  const x=c.getContext('2d');
-  x.setTransform(CW_PX/W,0,0,CH_PX/H,0,0);
-  x.textAlign='center';x.textBaseline='alphabetic';
-
-  if(purchasable(def)){
-    const g=GROUPS[def.group];
-    const st=E?.board?.tiles?.[i];
-    const owner=st&&st.owner?P[st.owner-1]:null;
-    const isCity=def.type==='City';
-
-    if(!owner){
-      // Bos arsa: sade acik karton + hafif toprak/cim arsa dokusu, ulke bandi, buyuk sehir adi, fiyat
-      x.fillStyle='#f6edd6';x.fillRect(0,0,W,H);
-      x.fillStyle=isCity?'#ebe1c3':'#e5e6cf';
-      rr(x,18,96,W-36,H-116,18);x.fill();
-      x.strokeStyle='rgba(75,58,40,.22)';x.lineWidth=3;x.stroke();
-
-      // Ulke renk bandi
-      x.fillStyle=g.c;x.fillRect(0,0,W,78);
-      x.fillStyle='#2b1d14';x.fillRect(0,78,W,7);
-
-      // Buyuk okunakli sehir/tatil adi
-      const lines=splitTitle(def.name);
-      x.fillStyle='#231812';
-      if(lines.length===1){
-        fitText(x,lines[0],W-34,50,'TourFont',24);
-        x.fillText(lines[0],W/2,248);
-      }else{
-        const sz=Math.min(fitText(x,lines[0],W-34,44,'TourFont',22),fitText(x,lines[1],W-34,44,'TourFont',22));
-        x.font=`700 ${sz}px TourFont`;
-        x.fillText(lines[0],W/2,216);
-        x.fillText(lines[1],W/2,268);
-      }
-
-      // Fiyat
-      x.fillStyle='#166534';
-      const priceTxt=`${def.land}K ₺`;
-      fitText(x,priceTxt,W-34,50,'TourFont',26);
-      x.fillText(priceTxt,W/2,H-42);
-    }else{
-      // Satin alinan kare: TAMAMEN oyuncunun rengiyle boyali, ince ulke bandi, beyaz-konturlu ad, guncel kira
-      x.fillStyle=owner.color;x.fillRect(0,0,W,H);
-      // Hafif kenar cerceve derinligi
-      x.fillStyle='rgba(0,0,0,.08)';x.fillRect(0,H-18,W,18);
-
-      // Ince ulke bandi
-      x.fillStyle=g.c;x.fillRect(0,0,W,46);
-      x.fillStyle='#231812';x.fillRect(0,46,W,6);
-
-      // 2v2 modunda sag ustte kucuk takim rozeti (A / B)
-      if(E.teamMode&&owner.team&&TEAMS[owner.team]){
-        x.save();
-        x.fillStyle='#231812';x.beginPath();x.arc(W-34,25,21,0,Math.PI*2);x.fill();
-        x.fillStyle=TEAMS[owner.team].color;x.beginPath();x.arc(W-34,25,16,0,Math.PI*2);x.fill();
-        x.fillStyle='#ffffff';x.font='700 24px TourFont';x.textBaseline='middle';
-        x.fillText(owner.team,W-34,26);
-        x.restore();
-      }
-
-      // Beyaz-konturlu sehir/tatil adi (ust bolumde -> evler ve otel alt yarida asla ustune gelmez)
-      const lines=splitTitle(def.name);
-      const nameTop=isCity?92:168;
-      if(lines.length===1){
-        fitText(x,lines[0],W-28,46,'TourFont',22);
-        drawOutlinedText(x,lines[0],W/2,nameTop,10);
-      }else{
-        const sz=Math.min(fitText(x,lines[0],W-28,36,'TourFont',19),fitText(x,lines[1],W-28,36,'TourFont',19));
-        x.font=`700 ${sz}px TourFont`;
-        drawOutlinedText(x,lines[0],W/2,nameTop-12,9);
-        drawOutlinedText(x,lines[1],W/2,nameTop+26,9);
-      }
-
-      // Guncel kira (koyu hap zemin + parlak yazi -> her renkte aninda okunur)
-      const rent=calcRent(E.board,st);
-      const mono=isCity&&st.level===0&&isMonopoly(E.board,def.group);
-      const hasBonus=(st.bonusMult||1)>1;
-      const pillY=isCity?(lines.length>1?130:112):230;
-      const pillH=58;
-      x.fillStyle='rgba(27,18,12,.84)';
-      rr(x,26,pillY,W-52,pillH,15);x.fill();
-      x.strokeStyle='rgba(255,248,225,.42)';x.lineWidth=3;x.stroke();
-
-      const rentTxt=formatK(rent);
-      fitText(x,rentTxt,W-70,38,'TourFont',20);
-      x.fillStyle=(st.festival>1||hasBonus)?'#ffd859':'#fffaf0';
-      x.textBaseline='middle';
-      x.fillText(rentTxt,W/2,pillY+pillH/2+2);
-      x.textBaseline='alphabetic';
-
-      // Tekel, Festival veya Kira 2x rozeti
-      if(st.festival>1||mono||hasBonus){
-        const tag=hasBonus?(st.festival>1?`⚡2× F${st.festival}×`:'⚡ 2× KART'):(st.festival>1?`FEST ${st.festival}×`:'★ 2×');
-        const tagY=pillY+pillH+6;
-        x.fillStyle=hasBonus?'#d8b4fe':(st.festival>1?'#f5c542':'#fff7d6');
-        rr(x,52,tagY,W-104,34,10);x.fill();
-        x.strokeStyle='#231812';x.lineWidth=3.5;x.stroke();
-        x.fillStyle='#231812';fitText(x,tag,W-120,23,'TourFont',16);x.textBaseline='middle';
-        x.fillText(tag,W/2,tagY+18);
-        x.textBaseline='alphabetic';
-      }
-    }
-  }else{
-    const col={Start:'#78b387',IslandPrison:'#79c5d8',WorldChampionship:'#edc45b',Airport:'#94acc8',Chance:'#e47b59',TaxOffice:'#9e937c'}[def.type];
-    x.fillStyle='#f6edd6';x.fillRect(0,0,W,H);
-    if(corner){
-      x.fillStyle=col;x.fillRect(0,0,W,H);
-      x.fillStyle='rgba(255,250,235,.22)';rr(x,22,22,W-44,H-44,24);x.fill();
-      x.fillStyle=col;rr(x,36,36,W-72,H-72,18);x.fill();
-      drawCornerIcon(x,def.type,W,H);
-      x.fillStyle='#1f1610';
-      fitText(x,def.name.toUpperCase(),W-90,68,'TourFont',34);
-      x.fillText(def.name.toUpperCase(),W/2,116);
-      if(def.type==='Start'){
-        x.font='700 46px TourFont';
-        x.fillText(`+${START_BONUS}K ₺`,W/2,174);
-      }
-    }else{
-      x.fillStyle=col;x.fillRect(0,0,W,84);
-      x.fillStyle='#231812';x.fillRect(0,84,W,7);
-      x.fillStyle='#fffaf0';
-      fitText(x,def.name.toUpperCase(),W-28,42,'TourFont',22);
-      drawOutlinedText(x,def.name.toUpperCase(),W/2,58,6,'#fffaf0','#231812');
-      if(def.type==='Chance'){
-        // Tek sade soru isareti rozeti
-        x.fillStyle='#f0d9b8';x.beginPath();x.arc(W/2,278,94,0,Math.PI*2);x.fill();
-        x.strokeStyle='#231812';x.lineWidth=10;x.stroke();
-        x.fillStyle='#c94a2a';x.font='700 160px TourFont';x.textBaseline='middle';
-        x.fillText('?',W/2,286);x.textBaseline='alphabetic';
-      }else if(def.type==='TaxOffice'){
-        // Tek sade vergi ikonu + %10 servet vergisi
-        x.save();
-        x.fillStyle='#d8ceb8';x.strokeStyle='#231812';x.lineWidth=8;x.lineJoin='round';
-        x.beginPath();x.moveTo(W/2-78,194);x.lineTo(W/2,140);x.lineTo(W/2+78,194);x.closePath();x.fill();x.stroke();
-        x.fillRect(W/2-74,194,148,18);x.strokeRect(W/2-74,194,148,18);
-        for(const ox of [-48,0,48]){x.fillRect(W/2+ox-11,212,22,74);x.strokeRect(W/2+ox-11,212,22,74)}
-        x.fillRect(W/2-82,286,164,18);x.strokeRect(W/2-82,286,164,18);
-        x.restore();
-        x.fillStyle='#231812';x.font='700 78px TourFont';x.fillText(`%${Math.round(TAX_RATE*100)}`,W/2,388);
-        x.fillStyle='#5c4a38';x.font='700 24px TourFont';x.fillText('SERVET VERGİSİ',W/2,428);
-      }
-    }
-  }
-  x.strokeStyle='#2b1d14';x.lineWidth=corner?14:12;x.strokeRect(0,0,W,H);
+  drawHighResTile(t,{E,P,GROUPS,TEAMS,START_BONUS,TAX_RATE,formatK,calcRent,isMonopoly,purchasable,isCorner});
 }
 function tileTexSig(t){
   if(!purchasable(t.def))return 'static';
@@ -535,11 +403,11 @@ const tiles=[]; // {i,def,group,top,border,w,l,texCanvas,tex,texSig,house,slab,a
 for(let i=0;i<TILE_DEFS.length;i++){
   const def=TILE_DEFS[i],corner=isCorner(i),w=corner?CORNER:CW,l=corner?CORNER:TL;
   const g=new THREE.Group();g.position.copy(slotXZ(i));g.rotation.y=tileRot(i);world.add(g);
-  const border=new THREE.Mesh(new THREE.BoxGeometry(w-.02,.2,l-.02),mat('#3d4350',.45));border.position.y=0;border.castShadow=false;border.receiveShadow=true;g.add(border);
+  const border=new THREE.Mesh(new THREE.BoxGeometry(w-.03,.21,l-.03),mat('#2d251e',.65));border.position.y=0;border.castShadow=false;border.receiveShadow=true;g.add(border);
   const texCanvas=document.createElement('canvas');
-  texCanvas.width=corner?1024:512;texCanvas.height=1024;
+  texCanvas.width=corner?1024:704;texCanvas.height=1024;
   const tex=canvasTex(texCanvas);
-  const top=new THREE.Mesh(new THREE.PlaneGeometry(w-.1,l-.1).rotateX(-Math.PI/2).rotateY(Math.PI),new THREE.MeshStandardMaterial({map:tex,roughness:.85}));
+  const top=new THREE.Mesh(new THREE.PlaneGeometry(w-.08,l-.08).rotateX(-Math.PI/2).rotateY(Math.PI),new THREE.MeshStandardMaterial({map:tex,roughness:.78,metalness:.02}));
   top.position.y=TOPY+.008;top.receiveShadow=true;top.userData.tile=i;g.add(top);
   const t={i,def,group:g,top,border,w,l,texCanvas,tex,texSig:'',house:null,slab:null,aura:null,state:{owner:null,level:0,festival:1}};
   refreshTileTexture(t,true);
@@ -575,17 +443,38 @@ async function monumentFor(def){
   return procMonument('classic',GROUPS[def.group]?.c||'#d8cbb0');
 }
 const plane={o:null,home:null,busy:false,next:performance.now()+20000};
-// Orta adalar icin 19 sehir simgesini onbellege al + havalimanina yalnizca ucagi yerlestir
+const CORNER_MODEL={Start:'kose_baslangic',IslandPrison:'kose_ada',WorldChampionship:'kose_festival',Airport:'kose_havalimani'};
+const spinners=[],cornerModels=[];
+async function buildCorner(t){
+  const m=await getModel('monument_'+CORNER_MODEL[t.def.type]);if(!m)return;
+  const tp=t.group.position;
+  // Kose diorama modelleri yazilari ve on piyon seridini kapatmayacak olcude yerlesir
+  const sc={Start:.68,IslandPrison:.76,WorldChampionship:.76,Airport:.74}[t.def.type]||.76;
+  const ox={Start:.34,IslandPrison:0,WorldChampionship:0,Airport:.06}[t.def.type]||0;
+  const oz={Start:.10,IslandPrison:-.42,WorldChampionship:-.44,Airport:-.62}[t.def.type]||-.36;
+  m.scale.setScalar(sc);
+  if(t.def.type==='Start')m.rotation.y=Math.PI/2; // Baslangic takisi ve oku saat yonunde YUKARI (-z) bakar!
+  m.position.set(tp.x+ox,TOPY+.01,tp.z+oz);
+  world.add(m);cornerModels.push(m);
+  m.traverse(o=>{
+    const axis=/donme_dolap/i.test(o.name)?'z':/radar/i.test(o.name)?'y':null;if(!axis||!o.isMesh)return;
+    o.geometry=o.geometry.clone();o.geometry.computeBoundingBox();const c=o.geometry.boundingBox.getCenter(new THREE.Vector3());
+    o.geometry.translate(-c.x,-c.y,-c.z);o.position.copy(c);spinners.push({o,axis,speed:axis==='z'?.45:1.8});
+  });
+}
+// Orta adalar icin 19 sehir simgesi + 4 kose diorama modeli + havalimani ucagi (sag-alt kose, sola -x kalkis)
 const specialJobs=[
   ...Object.values(MONUMENT).map(k=>loadOBJ(`monument_${k}`)),
+  ...tiles.filter(t=>CORNER_MODEL[t.def.type]).map(t=>buildCorner(t)),
   (async()=>{
     const ap=tiles[AIRPORT];
     const pl=await getModel('monument_ucak');
     if(pl&&ap){
-      pl.scale.setScalar(.95);
+      pl.scale.setScalar(.86);
       plane.o=pl;
-      plane.home=new THREE.Vector3(ap.group.position.x-.65,TOPY+.03,ap.group.position.z-.25);
+      plane.home=new THREE.Vector3(ap.group.position.x+.58,TOPY+.03,ap.group.position.z+.16);
       pl.position.copy(plane.home);
+      pl.rotation.y=Math.PI; // pistten sola (-x) tahta icine bakar
       world.add(pl);
     }
   })(),
@@ -733,8 +622,8 @@ function createBuildingPool(gltf){
   });
   const houseMeshes=makeMeshes(houseParts,MAX_H);
   const hotelMeshes=makeMeshes(hotelParts,MAX_HT);
-  // kare uzerindeki binalarin altinda acik renkli arsa: boyali zeminde bina secilsin
-  const pads=new THREE.InstancedMesh(new THREE.BoxGeometry(1.24,.06,1.04).translate(.02,.03,0),new THREE.MeshStandardMaterial({color:'#fff1cf',roughness:.9}),MAX_H);
+  // kare uzerindeki binalarin altinda araziye uyumlu dogal tas temel plakasi (evler her arazide net secilir)
+  const pads=new THREE.InstancedMesh(new THREE.BoxGeometry(1.22,.045,1.02).translate(.02,.022,0),new THREE.MeshStandardMaterial({color:'#cfc3aa',roughness:.92}),MAX_H);
   pads.count=0;pads.receiveShadow=true;pads.frustumCulled=false;world.add(pads);
 
   const tileItems=new Map(); // tileIndex -> [{kind,pos,quat,baseScale,color,animStart,animDur}]
@@ -849,6 +738,7 @@ const buildingPool=createBuildingPool(bldGltf);
 /* ------------------------------------------------- oyuncu topraklari (lands.js) */
 let investors=null;
 const lands=createLands({world,renderer,topY:TOPY,size:INNER,quad:QUAD,tween,getModel,monumentFor,groups:GROUPS,colors:PLAYERS.map(p=>p.color),
+  drawPlaza:drawTerraviaPlaza,
   groupSize:TILE_DEFS.reduce((a,d)=>{if(d.group)a[d.group]=(a[d.group]||0)+1;return a},{}),
   addIslandHouse:buildingPool.ready?(pos,rotY,col,anim)=>buildingPool.addIsland(pos,rotY,col,anim):null,
   removeIslandHouse:buildingPool.ready?id=>buildingPool.removeIsland(id):null,
@@ -929,20 +819,166 @@ function disposeTileOwnership(t){
   buildingPool.clearTile(t.i);
   disposeSubGroup(t,'house');
 }
+/* ---- Surekli Festival Efektleri (paylasimli geometri/materyal: kare + orta ada aniti) ---- */
+const FEST_BEAM_TEX=(()=>{
+  const c=document.createElement('canvas');c.width=64;c.height=256;const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,256,0,0);
+  g.addColorStop(0,'rgba(255,214,96,.42)');
+  g.addColorStop(.5,'rgba(255,204,72,.16)');
+  g.addColorStop(1,'rgba(255,204,72,0)');
+  x.fillStyle=g;x.fillRect(0,0,64,256);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+const FEST_GEO={
+  beamTile:new THREE.CylinderGeometry(.26,.54,2.3,16,1,true).translate(0,1.15,0),
+  beamIsle:new THREE.CylinderGeometry(.36,.72,2.9,16,1,true).translate(0,1.45,0),
+  balloon:new THREE.SphereGeometry(.10,10,8),
+  string:new THREE.CylinderGeometry(.007,.007,.50,5).translate(0,-.25,0),
+};
+const FEST_MAT={
+  beam:new THREE.MeshBasicMaterial({map:FEST_BEAM_TEX,transparent:true,opacity:.38,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}),
+  balloons:['#ff595e','#ffca3a','#1982c4','#ff85c0'].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.08})),
+  str:new THREE.MeshBasicMaterial({color:'#fff4d2'}),
+};
+const festivalFxMap=new Map(); // tileIndex -> {tileRig, islandRig, nextBurst}
+function makeFestivalRig(isIsland){
+  const g=new THREE.Group();
+  const beam=new THREE.Mesh(isIsland?FEST_GEO.beamIsle:FEST_GEO.beamTile,FEST_MAT.beam);
+  beam.renderOrder=4;g.add(beam);
+  const bGroup=new THREE.Group();
+  const cnt=isIsland?4:3,rad=isIsland?.56:.44,baseY=isIsland?1.85:1.35;
+  for(let k=0;k<cnt;k++){
+    const a=k*(Math.PI*2/cnt),holder=new THREE.Group();
+    holder.position.set(Math.cos(a)*rad,baseY+(k%2)*.18,Math.sin(a)*rad);
+    holder.userData={baseY:holder.position.y,phase:k*1.7};
+    const b=new THREE.Mesh(FEST_GEO.balloon,FEST_MAT.balloons[k%FEST_MAT.balloons.length]);
+    b.scale.set(1,1.18,1);holder.add(b);
+    const s=new THREE.Mesh(FEST_GEO.string,FEST_MAT.str);holder.add(s);
+    bGroup.add(holder);
+  }
+  g.add(bGroup);
+  g.userData={beam,bGroup};
+  return g;
+}
 function disposeTileFestival(t){
   if(t.slab){t.slab.geometry?.dispose?.();t.slab.material?.dispose?.();t.group.remove(t.slab);t.slab=null}
   if(t.aura){t.aura.material?.map?.dispose?.();t.aura.material?.dispose?.();t.group.remove(t.aura);t.aura=null}
+  const fx=festivalFxMap.get(t.i);
+  if(fx){
+    if(fx.tileRig)t.group.remove(fx.tileRig);
+    if(fx.islandRig)world.remove(fx.islandRig);
+    festivalFxMap.delete(t.i);
+  }
 }
+function syncFestivalRig(t,st){
+  disposeTileFestival(t);
+  if(st.festival<=1||st.owner===null)return;
+  const sl=new THREE.Mesh(new THREE.BoxGeometry(t.w*.92,.035,t.l*.92),new THREE.MeshStandardMaterial({color:'#f2d173',transparent:true,opacity:.22,roughness:.3}));
+  sl.position.y=TOPY+.022;t.group.add(sl);t.slab=sl;
+  const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  x.fillStyle='#231812';x.beginPath();x.arc(64,64,60,0,7);x.fill();
+  x.fillStyle='#f5c542';x.beginPath();x.arc(64,64,53,0,7);x.fill();
+  x.fillStyle='#231812';x.font='700 62px TourFont';x.textAlign='center';x.fillText(st.festival+'x',64,86);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(c)}));s.scale.set(.48,.48,1);s.position.set(.46,1.88,-.68);t.group.add(s);t.aura=s;
+
+  const tileRig=makeFestivalRig(false);
+  tileRig.position.set(0,TOPY+.02,-.42);
+  t.group.add(tileRig);
+  let islandRig=null;
+  const ipos=lands.cityPos(t.i);
+  if(ipos){
+    islandRig=makeFestivalRig(true);
+    islandRig.position.copy(ipos);
+    world.add(islandRig);
+  }
+  festivalFxMap.set(t.i,{t,tileRig,islandRig,nextBurst:performance.now()+800+Math.random()*900});
+}
+function stepFestivalFx(now){
+  if(!festivalFxMap.size)return;
+  for(const [idx,fx] of festivalFxMap.entries()){
+    // Sehir orta adaya biraz gec gelirse ada efektini ekle
+    if(!fx.islandRig){
+      const ipos=lands.cityPos(idx);
+      if(ipos){
+        fx.islandRig=makeFestivalRig(true);
+        fx.islandRig.position.copy(ipos);
+        world.add(fx.islandRig);
+      }
+    }
+    for(const rig of [fx.tileRig,fx.islandRig]){
+      if(!rig)continue;
+      rig.userData.bGroup.rotation.y=now*.00065;
+      for(const h of rig.userData.bGroup.children){
+        h.position.y=h.userData.baseY+Math.sin(now*.0032+h.userData.phase)*.11;
+      }
+    }
+    if(now>fx.nextBurst&&!document.hidden&&getSpeed()<10){
+      fx.nextBurst=now+2100+Math.random()*1400;
+      const wp=new THREE.Vector3();fx.tileRig.getWorldPosition(wp);wp.y+=1.55;
+      burst(wp,'#ffca3a',activeTier>=2?4:8,{vy:2.2,sp:2.2,life:1100,geo:confGeo,rand:true,grav:4.2});
+      if(fx.islandRig){
+        const ip=fx.islandRig.position.clone();ip.y+=2.05;
+        burst(ip,'#ffca3a',activeTier>=2?4:10,{vy:2.6,sp:2.6,life:1200,geo:confGeo,rand:true,grav:4.2});
+      }
+    }
+  }
+}
+/* ---- Yikim Efektleri: toz bulutu + parca dagilma + ses ---- */
+const DEMOLISH_GEO={
+  dust:new THREE.IcosahedronGeometry(.18,1),
+  chunk:new THREE.BoxGeometry(.13,.09,.11),
+};
+const DEMOLISH_DUST_MAT=new THREE.MeshBasicMaterial({color:'#e8dcc4',transparent:true,opacity:.68,depthWrite:false});
+const DEMOLISH_CHUNK_MATS=['#b89e7d','#9e4332','#d6cab4','#5c4a38'].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.85}));
+function playDemolishFx(pos,colorHex=null){
+  if(!pos||document.hidden||getSpeed()>=20)return;
+  sfx('demolish');
+  const now=performance.now();
+  // Toz bulutu kureleri (genisleyip kaybolur)
+  const dCnt=activeTier>=2?5:10;
+  for(let i=0;i<dCnt;i++){
+    const a=i*(Math.PI*2/dCnt)+Math.random()*.4,r=.15+Math.random()*.32;
+    const mt=DEMOLISH_DUST_MAT.clone();
+    const m=new THREE.Mesh(DEMOLISH_GEO.dust,mt);
+    m.position.set(pos.x+Math.cos(a)*r,pos.y+.18+Math.random()*.18,pos.z+Math.sin(a)*r);
+    scene.add(m);
+    fxList.push({m,shared:false,dustFx:true,v:new THREE.Vector3(Math.cos(a)*(.6+Math.random()*.9),.55+Math.random()*.6,Math.sin(a)*(.6+Math.random()*.9)),t0:now,life:720+Math.random()*240,grav:-.3});
+  }
+  // Ucusan enkaz parcalari (yercekimiyle duser)
+  const cCnt=activeTier>=2?6:14;
+  for(let i=0;i<cCnt;i++){
+    const mt=i%4===0&&colorHex?getFxMat(colorHex):DEMOLISH_CHUNK_MATS[i%DEMOLISH_CHUNK_MATS.length];
+    const m=new THREE.Mesh(DEMOLISH_GEO.chunk,mt);
+    m.position.set(pos.x+(Math.random()-.5)*.45,pos.y+.24+Math.random()*.22,pos.z+(Math.random()-.5)*.45);
+    scene.add(m);
+    fxList.push({m,shared:true,v:new THREE.Vector3((Math.random()-.5)*2.8,2.2+Math.random()*2.2,(Math.random()-.5)*2.8),t0:now,life:780+Math.random()*260,spin:new THREE.Vector3(Math.random()*12,Math.random()*12,Math.random()*12),grav:9.8});
+  }
+}
+
 async function refreshTile(t,animate=true){
   const st=E.board.tiles[t.i],old=t.state;
   const changedOwner=old.owner!==st.owner,changedLv=old.level!==st.level;
+  const wasDemolished=old.owner!==null&&(st.owner===null||st.level<old.level)&&(old.level>=1||st.owner===null);
   let waitBuild=false;
   if(changedOwner||changedLv){
+    if(wasDemolished&&animate&&getSpeed()<20&&!document.hidden){
+      const oldCol=P[old.owner-1]?.color||null;
+      const wp=new THREE.Vector3(0,TOPY+.08,-.48);t.group.localToWorld(wp);
+      playDemolishFx(wp,oldCol);
+      const ipos=lands.cityPos(t.i);
+      if(ipos)playDemolishFx(ipos,oldCol);
+      if(t.house){
+        const hRef=t.house;
+        await tween(240,k=>{hRef.scale.y=Math.max(.02,1-k*k);hRef.scale.x=1+k*.18;hRef.scale.z=1+k*.18});
+      }else{
+        await sleep(220);
+      }
+    }
     disposeTileOwnership(t);
     const owner=st.owner?P[st.owner-1]:null;
     if(owner&&t.def.type==='City'){
       const lv=Math.min(HOTEL_LEVEL,st.level);
-      // Yalniz oyuncu "dik" deyince (lv >= 1) ev veya otel belirir; lv 0 bos boyali arsa
+      // Yalniz oyuncu "dik" deyince (lv >= 1) ev veya otel belirir; lv 0 bos arazi + boyali isim seridi
       if(lv>=1){
         if(buildingPool.ready){
           buildingPool.setTile(t,owner.color,lv,animate);
@@ -975,21 +1011,13 @@ async function refreshTile(t,animate=true){
       lands.sync(t.i,t.def,st.owner,st.level,animate).catch(e=>console.error(e));
     }
   }
-  if(old.festival!==st.festival){
-    disposeTileFestival(t);
-    if(st.festival>1){
-      const sl=new THREE.Mesh(new THREE.BoxGeometry(t.w*.92,.035,t.l*.92),new THREE.MeshStandardMaterial({color:'#f2d173',transparent:true,opacity:.22,roughness:.3}));
-      sl.position.y=TOPY+.022;t.group.add(sl);t.slab=sl;
-      const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
-      x.fillStyle='#231812';x.beginPath();x.arc(64,64,60,0,7);x.fill();
-      x.fillStyle='#f5c542';x.beginPath();x.arc(64,64,53,0,7);x.fill();
-      x.fillStyle='#231812';x.font='700 62px TourFont';x.textAlign='center';x.fillText(st.festival+'x',64,86);
-      const s=new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(c)}));s.scale.set(.56,.56,1);s.position.set(0,1.75,-.52);t.group.add(s);t.aura=s;
-    }
+  if(old.festival!==st.festival||changedOwner){
+    syncFestivalRig(t,st);
   }
   t.state={owner:st.owner,level:st.level,festival:st.festival,bonusMult:st.bonusMult||1};
   refreshTileTexture(t);
   if(waitBuild)await sleep(420);
+  else if(wasDemolished&&animate&&getSpeed()<20&&!document.hidden)await sleep(260);
 }
 
 /* -------------------------------------------------------------- oyuncu kasalari + ahsap iskele platformlari */
@@ -1104,9 +1132,9 @@ function updateTray(i){
 let pose=null,poseSeq=0,poseTok=null;
 const camModes=['Izometrik','Üstten','Yakın'];let camIdx=0;
 function applyCam(){
-  const asp=innerWidth/innerHeight,fit=Math.max(1,1.55/asp,720/innerHeight)*1.0;
-  const d=(camIdx===0?30.2:camIdx===1?36.5:22)*Math.min(Math.max(.9,fit),1.8);
-  const dir=camIdx===0?new THREE.Vector3(0,.78,.62):camIdx===1?new THREE.Vector3(0,1,.05):new THREE.Vector3(0,.55,.83);
+  const asp=innerWidth/innerHeight,fit=Math.max(1,1.52/asp,720/innerHeight)*1.0;
+  const d=(camIdx===0?27.4:camIdx===1?34.2:20.5)*Math.min(Math.max(.9,fit),1.75);
+  const dir=camIdx===0?new THREE.Vector3(0,.79,.61):camIdx===1?new THREE.Vector3(0,1,.05):new THREE.Vector3(0,.55,.83);
   dir.normalize();const from=camera.position.clone();const to=dir.multiplyScalar(d);
   tween(600,k=>{if(!document.body.classList.contains('action')&&!pose&&!inMenu&&!winCamTarget)camera.position.lerpVectors(from,to,ease(k))});controls.target.set(0,0,0);
 }
@@ -1118,8 +1146,33 @@ function resize(){
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
 }
-addEventListener('resize',()=>{resize();if(!inMenu)applyCam()});
-camera.position.set(0,24,19);resize();applyCam();
+let resizeTimer=null;
+function scheduleResize(){
+  if(resizeTimer)clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+    resizeTimer=null;
+    resize();
+    if(!inMenu)applyCam();
+    if($('#ledger')?.classList.contains('show'))renderLedger();
+  },120);
+}
+addEventListener('resize',scheduleResize);
+function toggleFullscreen(){
+  if(!document.fullscreenElement){
+    document.documentElement.requestFullscreen?.().catch(()=>{});
+  }else{
+    document.exitFullscreen?.().catch(()=>{});
+  }
+}
+function syncFullscreenBtn(){
+  const b=$('#bFull');if(!b)return;
+  const on=!!document.fullscreenElement;
+  b.classList.toggle('on',on);
+  b.innerHTML=on?'Çık <kbd style="margin:0">F</kbd>':'Tam Ekran <kbd style="margin:0">F</kbd>';
+}
+$('#bFull')?.addEventListener('click',toggleFullscreen);
+document.addEventListener('fullscreenchange',()=>{syncFullscreenBtn();scheduleResize()});
+camera.position.set(0,22.5,17.2);resize();applyCam();
 $('#bCam').onclick=()=>{if(inMenu||paused)return;cancelPose();chase=null;controls.enabled=true;director.set(false);camIdx=(camIdx+1)%3;$('#bCam').textContent='Kamera: '+camModes[camIdx];applyCam()};
 
 /* ============================================================= aksiyon kamerasi */
@@ -1198,6 +1251,7 @@ function stepFx(dt){
     const f=fxList[i],k=(now-f.t0)/f.life;
     if(k>=1){scene.remove(f.m);if(!f.shared)f.m.material.dispose();fxList.splice(i,1);continue}
     if(f.ringFx){f.m.scale.setScalar(1+k*4.5);f.m.material.opacity=.85*(1-k);continue}
+    if(f.dustFx){f.m.position.addScaledVector(f.v,dt);f.v.multiplyScalar(.96);f.m.scale.setScalar(1+k*2.4);f.m.material.opacity=.65*(1-k);continue}
     f.v.y-=f.grav*dt;f.m.position.addScaledVector(f.v,dt);f.m.scale.setScalar(Math.max(.05,1-k*k*.85));
     if(f.spin){f.m.rotation.x+=f.spin.x*dt;f.m.rotation.y+=f.spin.y*dt;f.m.rotation.z+=f.spin.z*dt}
   }
@@ -1259,20 +1313,20 @@ function flyPath(o,pts,ms,shape=k=>k){
   return tween(ms,k=>{const u=Math.min(1,shape(k));o.position.copy(curve.getPointAt(u));aimPlane(o,curve.getTangentAt(u));if(o.position.y>.3)jetTrail(o)});
 }
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
-// pistte hizlanip havalanir ve verilen noktaya kadar ucar (yalniz oyuncu ucusunun kalkisinda kisa ses)
+// pistte hizlanip havalanir (sag-alt Havalimanindan sola -x tahta ustune dogru) ve hedefe ucar
 async function takeOff(o,to,withSound=true){
   const h=plane.home;
   if(withSound)sfx('planeTake');
-  o.rotation.set(0,0,0);o.userData={};
-  await tween(1100,k=>{o.position.set(h.x+k*k*1.5,h.y,h.z);if(k>.35)jetTrail(o)});
+  o.rotation.set(0,Math.PI,0);o.userData={yaw:Math.PI};
+  await tween(1100,k=>{o.position.set(h.x-k*k*1.5,h.y,h.z);if(k>.35)jetTrail(o)});
   const a=o.position.clone(); // tahtanin ortasindan, sehirlerin ustunden gecer
-  await flyPath(o,[a,V(a.x+.9,h.y+.35,a.z),V(a.x+2.6,1.9,a.z+.6),V(-1.8,3.6,-2.6),V(to.x*.45+1,3.3,to.z*.45+.8),to],4600,k=>k*(.55+.45*k)*(1.6-.6*k));
+  await flyPath(o,[a,V(a.x-.9,h.y+.35,a.z),V(a.x-2.6,1.9,a.z-.6),V(1.4,3.6,1.8),V(to.x*.45-.8,3.3,to.z*.45-.6),to],4600,k=>k*(.55+.45*k)*(1.6-.6*k));
 }
-// uzaktan dolanip pistin basina iner, park yerine yurur (inis sesi yok)
+// uzaktan dolanip sag-alt pistin basina iner, park yerine yurur (inis sesi yok)
 async function landBack(o){
   const h=plane.home,a=o.position.clone();
-  await flyPath(o,[a,V(a.x*.5,3.6,a.z*.5+2),V(h.x-1.5,3,h.z+3),V(h.x-3.2,1.9,h.z),V(h.x-1.2,.7,h.z),V(h.x-.25,h.y,h.z),V(h.x+1.2,h.y,h.z)],4200,k=>1-Math.pow(1-k,1.5));
-  await tween(900,k=>{o.position.set(h.x+1.2*(1-ease(k)),h.y,h.z);o.rotation.set(0,0,0)});
+  await flyPath(o,[a,V(a.x*.5,3.6,a.z*.5-1.6),V(h.x+1.5,3,h.z-2.8),V(h.x+3.1,1.9,h.z),V(h.x+1.3,.7,h.z),V(h.x+.3,h.y,h.z),V(h.x-1.0,h.y,h.z)],4200,k=>1-Math.pow(1-k,1.5));
+  await tween(900,k=>{o.position.set(h.x-1.0*(1-ease(k)),h.y,h.z);o.rotation.set(0,Math.PI,0)});
 }
 // aksiyon kamerasi kapaliyken de ucusta kamera jeti izler, sonra eski yerine doner
 let chase=null;
@@ -1480,7 +1534,7 @@ async function flyPlane(p,idx,onPassStart){
 // bos zamanlarda ucak kendi turunu atar (sessiz)
 async function sightseeing(){
   plane.busy=true;
-  await takeOff(plane.o,V(HALF*.7,4,-HALF*.2),false);
+  await takeOff(plane.o,V(-HALF*.55,4,-HALF*.35),false);
   await landBack(plane.o);
   plane.busy=false;plane.next=performance.now()+35000;
 }
@@ -2555,6 +2609,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyP')$('#bPort').click();
   if(e.code==='KeyD')toggleLedger();
   if(e.code==='KeyA')$('#bAct').click();
+  if(e.code==='KeyF')toggleFullscreen();
 });
 
 /* ------------------------------------------------------ Motor baglantilari */
@@ -3249,7 +3304,7 @@ function syncGlobals(){
   window.__pose={get active(){return !!pose},get state(){return pose},cancel:cancelPose,run:runPose};
   window.__flightPick={get active(){return !!flightPick?.active},get eligible(){return flightPick?[...flightPick.eligible]:[]},pick:i=>flightPick?.pick?.(i),cancel:v=>cancelFlightPick(v)};
   window.__online={get active(){return online.active},get seatIndex(){return online.seatIndex},get code(){return online.code},get lobby(){return online.lobby},get net(){return online.net},openOnlineModal};
-  window.__gg={enterMenu,openSetup,openOnlineModal,openSettings,openHowTo,openTutorial,closeTutorial,setPaused,saveGame,loadSave,clearSave,settings,startMatch,showVictory,showEventCard,dismissEventCard,togglePortfolio,refreshTile,sceneStats,audioStats,getBgmMode,get paused(){return paused},get inMenu(){return inMenu}};
+  window.__gg={enterMenu,openSetup,openOnlineModal,openSettings,openHowTo,openTutorial,closeTutorial,setPaused,saveGame,loadSave,clearSave,settings,startMatch,showVictory,showEventCard,dismissEventCard,togglePortfolio,toggleFullscreen,refreshTile,playDemolishFx,syncFestivalRig,sceneStats,audioStats,getBgmMode,get paused(){return paused},get inMenu(){return inMenu}};
 }
 
 async function setupSceneForConfig(config,saved=null){
@@ -4200,7 +4255,6 @@ refreshAllTileTextures(true);
   warmGeo.dispose();warmMat.dispose();
 }
 let last=performance.now(),lastDprCheck=0;
-let hornAt=performance.now()+8000;
 renderer.setAnimationLoop(()=>{
   const n=performance.now(),rawDt=(n-last)/1000;last=n;
   const dt=paused?0:Math.min(rawDt,.1);
@@ -4210,14 +4264,14 @@ renderer.setAnimationLoop(()=>{
     const wantDpr=getTargetDpr();
     if(Math.abs(wantDpr-lastDpr)>.01)resize();
   }
-  // Otomatik goruntu kalitesi izleme: kare suresi uzarsa once golgeyi, en son cozunurlugu kisar
+  // Otomatik goruntu kalitesi izleme: yalniz gercekten yavaslayinca once golgeyi kisar, netligi korur
   if(settings.quality==='auto'&&!paused&&!document.hidden&&rawDt>0&&rawDt<.25){
     const ms=rawDt*1000;
     fpsEma=fpsEma*.92+ms*.08;
-    const thr=autoTier<2?28:32;
+    const thr=autoTier<2?34:40;
     if(fpsEma>thr&&autoTier<3){
       slowAccum+=rawDt;
-      if(slowAccum>2.5){
+      if(slowAccum>3.8){
         slowAccum=0;autoTier++;applyRendererTier();
       }
     }else{
@@ -4227,11 +4281,11 @@ renderer.setAnimationLoop(()=>{
   if(!paused){
     stepCashAnim();
     if(plane.o&&!plane.busy&&n>plane.next)sightseeing();
-    if(n>hornAt){hornAt=n+26000;if([...lands.cities.values()].some(c=>c.def.name==='İstanbul'))sfx('horn')}
+    for(const sp of spinners)sp.o.rotation[sp.axis]+=dt*sp.speed;
     const spd=getSpeed();
     P.forEach(p=>p.anim?.mixer.update(dt*spd));
     const cp=E.player?.mesh;if(cp&&!inMenu&&!controls.autoRotate&&!pose&&!chase&&!winCamTarget){controls.target.lerp(new THREE.Vector3(cp.position.x*.25,0,cp.position.z*.25),.02)}
-    stepFx(dt);lands.update(n);buildingPool.update(n);hl.material.opacity=.22+.05*Math.sin(n/520);
+    stepFx(dt);stepFestivalFx(n);lands.update(n);buildingPool.update(n);hl.material.opacity=.22+.05*Math.sin(n/520);
     if(flightPick?.active){
       const pulse=.30+.22*(.5+.5*Math.sin(n/220));
       for(const o of flightPick.glowOverlays)o.mt.opacity=o.t.i===flightPick.hoverIdx?.68:pulse;

@@ -1,0 +1,6 @@
+newmtl colormap
+Ka 1.000 1.000 1.000
+Kd 1.000 1.000 1.000
+Ks 0.200 0.200 0.200
+Ns 50.0
+map_Kd colormap.png

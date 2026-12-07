@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f6edd6' stroke='%232b1d14' stroke-width='5'/%3E%3Cpath d='M12 44L8 20L22 30L32 14L42 30L56 20L52 44H12Z' fill='%23eab43a' stroke='%232b1d14' stroke-width='4' stroke-linejoin='round'/%3E%3Crect x='12' y='44' width='40' height='8' rx='3' fill='%23d6452a' stroke='%232b1d14' stroke-width='3.5'/%3E%3C/svg%3E">
+<title>Terravia — Karton Masa Oyunu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Alfa+Slab+One&family=Rubik:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'TourFont';src:url('assets/TourFont.ttf');font-weight:700}
+:root{
+  --ink:#0f1626;--ink-2:#18223a;--ink-3:#222f4d;--line:rgba(255,255,255,.09);
+  --text:#eef1f8;--muted:#97a3bd;--brass:#e3b45c;--brass-2:#b98a35;--good:#3ecf8e;--bad:#ff6b6b;--r:14px;
+  --display:'Fraunces',Georgia,serif;--ui:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:var(--ui);-webkit-font-smoothing:antialiased;user-select:none}
+#stage{position:fixed;inset:0}canvas{display:block}
+.panel{background:rgba(15,22,38,.8);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.hidden{display:none!important}
+
+#loading{position:fixed;inset:0;z-index:50;background:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .5s}
+#loading h1{font-family:var(--display);font-weight:800;font-size:54px}#loading h1 span{color:var(--brass)}
+.bar{width:280px;height:6px;border-radius:6px;background:var(--ink-3);overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brass-2),var(--brass));transition:width .2s}
+#loadtxt{font-size:12px;color:var(--muted)}
+
+.brand{position:fixed;left:24px;top:18px;font-family:var(--display);font-weight:800;font-size:22px}.brand span{color:var(--brass)}
+#players{position:fixed;left:20px;top:62px;width:262px;display:flex;flex-direction:column;gap:8px}
+.pl{display:grid;grid-template-columns:12px 1fr auto;gap:2px 12px;align-items:center;padding:11px 14px;opacity:.6;transition:.25s}
+.pl.active{opacity:1;box-shadow:0 0 0 1px var(--brass),0 10px 30px rgba(0,0,0,.4)}
+.pl.out{opacity:.22}.pl.out .nm{text-decoration:line-through}
+.pl .dot{width:12px;height:12px;border-radius:50%;grid-row:1/3}
+.pl .nm{font-weight:600;font-size:14px}.pl .cash{font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;text-align:right}
+.pl .sub{font-size:12px;color:var(--muted)}.pl .badges{font-size:11px;text-align:right;color:var(--brass)}
+.tbadge{display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border-radius:5px;font:800 10.5px var(--ui);letter-spacing:.04em;color:#fff;vertical-align:1px;margin-right:5px;line-height:1.25}
+.tbadge.tA{background:#d6452a}.tbadge.tB{background:#2463a8}
+.pt-pname .tbadge,.lg-leg-nm .tbadge{color:#fff!important;margin-left:0!important;font-weight:800!important}
+body.skin-karton .tbadge{border:1.5px solid var(--ink);box-shadow:1px 1px 0 var(--ink)}
+.team-board{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 8px}
+.tb-col{display:flex;flex-direction:column;gap:1px;padding:5px 7px;border-radius:6px;border:1.5px solid var(--line);background:rgba(255,255,255,.04)}
+.tb-col.tA{border-left:4px solid #d6452a}.tb-col.tB{border-left:4px solid #2463a8}
+.tb-col .tb-h{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:.03em}
+.tb-col.tA .tb-h{color:#ff8a75}.tb-col.tB .tb-h{color:#7cb2ff}
+.tb-col .tb-v{font-family:var(--display);font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.tb-col .tb-s{font-size:10px;color:var(--muted);font-weight:600}
+body.skin-karton .tb-col{background:#fff4d2;border:2px solid var(--ink);border-left-width:5px}
+body.skin-karton .tb-col.tA{border-left-color:#d6452a}body.skin-karton .tb-col.tB{border-left-color:#2463a8}
+body.skin-karton .tb-col.tA .tb-h{color:#b53720}body.skin-karton .tb-col.tB .tb-h{color:#1c4e87}
+body.skin-karton .tb-col .tb-v{font-weight:400;color:var(--ink)}
+.pl.team-A{border-left:4px solid #d6452a}.pl.team-B{border-left:4px solid #2463a8}
+body.skin-karton .pl.team-A{border-left:6px solid #d6452a}body.skin-karton .pl.team-B{border-left:6px solid #2463a8}
+
+#side{position:fixed;right:20px;top:18px;width:300px;display:flex;flex-direction:column;gap:10px}
+.tools{display:flex;gap:6px;padding:8px}.tools button{flex:1;font:600 12px var(--ui);color:var(--text);background:transparent;border:1px solid var(--line);border-radius:9px;padding:8px 6px;cursor:pointer}
+.tools button:hover{background:rgba(255,255,255,.07)}.tools button.on{border-color:var(--brass);color:var(--brass)}
+
+#hud{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:22px;padding:12px 18px 12px 22px;z-index:3}
+#turnlabel{min-width:150px}#turnlabel b{display:block;font-family:var(--display);font-size:19px;font-weight:600;margin-top:2px}
+#timer{position:absolute;left:14px;right:14px;top:-6px;height:4px;border-radius:4px;background:var(--ink-3);overflow:hidden}#timer i{display:block;height:100%;width:100%;background:var(--brass)}
+.btn{font:600 15px var(--ui);border:0;border-radius:11px;padding:13px 26px;cursor:pointer;color:#241a05;background:linear-gradient(180deg,#f2c874,var(--brass-2));box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 16px rgba(185,138,53,.35);transition:transform .08s,filter .15s}
+.btn:hover{filter:brightness(1.07)}.btn:active{transform:translateY(1px) scale(.98)}
+.btn:disabled{filter:grayscale(1) brightness(.6);cursor:default;box-shadow:none}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line);box-shadow:none}.btn.ghost:hover{background:rgba(255,255,255,.06)}
+kbd{font:600 11px var(--ui);padding:2px 6px;border-radius:5px;background:rgba(0,0,0,.18);margin-left:8px}
+#dicetxt{font-family:var(--display);font-size:30px;font-weight:800;min-width:90px;text-align:center;color:var(--brass)}
+
+#veil{position:fixed;inset:0;background:rgba(6,10,20,.5);display:none;align-items:center;justify-content:center;z-index:10;backdrop-filter:blur(3px)}#veil.show{display:flex}
+.deed{width:350px;background:#f6f1e4;color:#1b2234;border-radius:6px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.55);animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{from{transform:translateY(24px) scale(.94);opacity:0}}
+.deed-band{padding:16px 20px 13px;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px}.deed-band-l{min-width:0;flex:1}.deed-band .eyebrow{color:rgba(255,255,255,.85)}
+.deed-band h2{font-family:var(--display);font-weight:800;font-size:30px;line-height:1.05;margin-top:3px}
+.deed-thumb{width:62px;height:62px;object-fit:contain;flex:none;background:rgba(255,255,255,.2);border-radius:10px;padding:4px;border:2px solid rgba(255,255,255,.45);filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
+.deed-body{padding:4px 22px}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #cfc6ae;font-size:13.5px}.row span:first-child{color:#5b6378}.row b{font-variant-numeric:tabular-nums}
+.row.cur{background:linear-gradient(90deg,transparent,rgba(227,180,92,.3),transparent);font-weight:700}
+.note{font-size:12px;color:#6c7389;padding:10px 22px 0;line-height:1.45}
+.deed-foot{padding:14px 22px 20px;display:flex;gap:8px;flex-wrap:wrap}.deed-foot .btn{flex:1;padding:12px 8px;font-size:14px;min-width:120px}
+.deed-foot .btn.ghost{color:#3a4258;border-color:#cfc6ae}.deed-foot .btn.ghost:hover{background:rgba(0,0,0,.05)}
+.flights{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:12px 22px 6px;max-height:340px;overflow:auto}
+.flights button{border:0;border-radius:8px;padding:9px 10px;text-align:left;cursor:pointer;font:600 13px var(--ui);color:#fff;display:flex;justify-content:space-between}
+.flights button:hover{filter:brightness(1.12)}
+
+/* =====================================================================
+   MERKEZ BILDIRIM KARTI (Business Tour tarzi + Sans Karti flip)
+   ===================================================================== */
+#evt{
+  position:fixed;inset:0;z-index:11;display:none;align-items:center;justify-content:center;
+  padding:16px;pointer-events:none;perspective:1100px;
+}
+#evt.show{display:flex;pointer-events:auto}
+#evt .ev-scrim{position:absolute;inset:0;background:rgba(12,18,32,.26)}
+#evt .ev-card{
+  position:relative;z-index:1;width:min(90vw,372px);cursor:pointer;
+  background:#fffaf0;color:#2b1d14;border-radius:12px;overflow:hidden;
+  border:3.5px solid #2b1d14;box-shadow:0 24px 60px rgba(0,0,0,.45),7px 7px 0 #2b1d14;
+  animation:evPop .24s cubic-bezier(.2,.95,.3,1.15) both;
+}
+@keyframes evPop{from{transform:translateY(22px) scale(.9);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+#evt .ev-band{
+  padding:13px 18px 11px;color:#fff;border-bottom:3px solid #2b1d14;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+#evt .ev-band .ey{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.92}
+#evt .ev-band h3{font-family:var(--display);font-size:23px;font-weight:800;line-height:1.08;margin-top:2px;text-shadow:1.5px 1.5px 0 rgba(0,0,0,.38)}
+body.skin-karton #evt .ev-band h3{font-weight:400;font-size:24px}
+#evt .ev-body{padding:16px 18px 12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+#evt .ev-vis{
+  width:96px;height:96px;border-radius:16px;display:grid;place-items:center;
+  background:#f6edd6;border:2.5px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
+  overflow:hidden;flex:none;
+}
+#evt .ev-vis img{width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(43,29,20,.28))}
+#evt .ev-vis .ev-em{font-size:50px;line-height:1}
+#evt .ev-desc{font-size:13.5px;font-weight:600;color:#4a3a2b;line-height:1.42;max-width:320px}
+#evt .ev-amt{
+  font-family:var(--display);font-size:32px;font-weight:800;line-height:1;
+  font-variant-numeric:tabular-nums;padding:6px 16px;border-radius:10px;
+  border:2.5px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
+}
+body.skin-karton #evt .ev-amt{font-weight:400;font-size:34px}
+#evt .ev-amt.pos{background:#daf5e6;color:#146c35}
+#evt .ev-amt.neg{background:#ffe0d8;color:#b52b17}
+#evt .ev-who{
+  display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:99px;
+  background:#efe3c4;border:2px solid #2b1d14;font-size:12px;font-weight:800;color:#2b1d14;
+}
+#evt .ev-who i{width:11px;height:11px;border-radius:50%;border:1.5px solid #2b1d14;flex:none}
+#evt .ev-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:7px 14px;background:#efe3c4;border-top:2px solid rgba(43,29,20,.2);
+  font-size:11px;font-weight:700;color:#6f5b46;
+}
+#evt .ev-bar{height:4px;width:100%;background:rgba(43,29,20,.14);overflow:hidden}
+#evt .ev-bar i{display:block;height:100%;width:100%;background:#d6452a;transform-origin:left center}
+
+/* Sans karti: ozel altin-bordo tasarim ve 3D flip animasyonu */
+#evt .ev-flip{
+  position:relative;z-index:1;width:min(90vw,366px);cursor:pointer;
+  transform-style:preserve-3d;
+  animation:chanceFlip .58s cubic-bezier(.2,.85,.25,1.08) both;
+}
+@keyframes chanceFlip{
+  0%{transform:scale(.76) rotateY(180deg) rotateZ(-4deg);opacity:.2}
+  45%{transform:scale(1.04) rotateY(90deg) rotateZ(2deg);opacity:1}
+  100%{transform:scale(1) rotateY(0deg) rotateZ(0deg);opacity:1}
+}
+#evt .ev-face-back{
+  position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg);
+  border-radius:14px;border:4px solid #2b1d14;
+  background:repeating-linear-gradient(135deg,#9e2622 0 12px,#851d1a 12px 24px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  box-shadow:0 24px 60px rgba(0,0,0,.5),7px 7px 0 #2b1d14;
+}
+#evt .ev-face-back::before{
+  content:'';position:absolute;inset:12px;border:3px solid #f5cb5c;border-radius:8px;pointer-events:none;
+}
+#evt .ev-face-back .q{font-family:var(--display);font-size:110px;color:#ffd76a;line-height:1;text-shadow:4px 4px 0 #2b1d14}
+#evt .ev-face-back .lbl{font-family:var(--display);font-size:22px;letter-spacing:.14em;color:#fff4d2;text-shadow:2px 2px 0 #2b1d14}
+#evt .ev-flip .ev-card{animation:none;backface-visibility:hidden;border:4px solid #2b1d14;background:linear-gradient(180deg,#fff9e6,#f7e5b4)}
+#evt .ev-flip .ev-band{background:linear-gradient(135deg,#c93628,#e06d24);border-bottom:3.5px solid #2b1d14}
+#evt .ev-flip .ev-vis{background:#fff4cc;border-color:#b53720}
+
+body.skin-modern #evt .ev-card{background:#192542;color:#eef1f8;border:2px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62)}
+body.skin-modern #evt .ev-band{border-bottom:1.5px solid rgba(255,255,255,.16)}
+body.skin-modern #evt .ev-vis{background:#233259;border-color:rgba(255,255,255,.22);box-shadow:0 6px 14px rgba(0,0,0,.35)}
+body.skin-modern #evt .ev-desc{color:#cfd8eb}
+body.skin-modern #evt .ev-who{background:#233259;border-color:rgba(255,255,255,.22);color:#eef1f8}
+body.skin-modern #evt .ev-foot{background:#121b33;color:#97a6c4;border-top-color:rgba(255,255,255,.1)}
+body.skin-modern #evt .ev-flip .ev-card{background:linear-gradient(180deg,#2b2038,#1c1830);border-color:#eab43a}
+body.skin-modern #evt .ev-flip .ev-vis{background:#3a2847;border-color:#eab43a}
+
+#pickHint{
+  position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:12;
+  padding:11px 18px;text-align:center;min-width:260px;max-width:90vw;
+}
+#pickHint h3{font-family:var(--display);font-size:18px;font-weight:700}
+body.skin-karton #pickHint h3{font-weight:400}
+#pickHint p{font-size:12.5px;color:var(--muted);margin-top:3px;font-weight:600}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.float{position:fixed;z-index:7;font-weight:800;font-size:22px;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.7);animation:fl 1.5s ease-out forwards}
+@keyframes fl{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-70px);opacity:0}}
+#tip{position:fixed;z-index:6;padding:8px 11px;font-size:12.5px;pointer-events:none;display:none;line-height:1.45}
+#tip b{font-family:var(--display);font-size:15px}
+#win{position:fixed;inset:0;z-index:20;background:rgba(6,10,20,.7);display:none;align-items:center;justify-content:center;backdrop-filter:blur(6px)}#win.show{display:flex}
+#win .box{text-align:center;padding:40px 54px;max-width:520px}#win h1{font-family:var(--display);font-size:46px;font-weight:800;color:var(--brass)}#win p{margin:14px 0 24px;color:#cfd6e6;line-height:1.5}
+.tag{position:fixed;left:20px;bottom:14px;font-size:11px;color:var(--muted)}
+
+
+/* =====================================================================
+   KARTON TEMASI — Business Tour / Monopoly / Cashflow masa oyunu dili
+   Tek fikir: masanin ustunde duran kalin kontur + sert ofset golge
+   kesilmis karton ve krem kagit parcalari. Gradyan/cam/parlama yok.
+   Palet: kraft #d9c29a · krem #f6edd6 · murekkep #2b1d14
+          domates #d6452a · hardal #eab43a · petrol #1f7a6d · gokyuzu #3f78b3
+   ===================================================================== */
+body.skin-karton{
+  --ink:#2b1d14;--ink-2:#f6edd6;--ink-3:#e2d3ae;--line:#2b1d14;--text:#2b1d14;--muted:#7a6650;
+  --brass:#d6452a;--brass-2:#b53720;--good:#1f7a3d;--bad:#c4311a;--r:6px;
+  --display:'Alfa Slab One','Rockwell','Arial Black',Georgia,serif;--ui:'Rubik','Inter',system-ui,sans-serif;
+  --sh:4px 4px 0 var(--ink);
+  background:#d9c29a;color:var(--text);
+}
+body.skin-karton .panel{background:#f6edd6;backdrop-filter:none;border:3px solid var(--ink);border-radius:var(--r);box-shadow:var(--sh);color:var(--ink)}
+body.skin-karton .eyebrow{color:var(--muted);letter-spacing:.12em;font-weight:700}
+body.skin-karton #loading{background:#d9c29a}
+body.skin-karton #loading h1{font-weight:400;color:#2b1d14;text-shadow:3px 3px 0 #eab43a}body.skin-karton #loading h1 span{color:#d6452a}
+body.skin-karton .bar{background:#f6edd6;border:3px solid var(--ink);height:16px;border-radius:4px}
+body.skin-karton .bar i{background:repeating-linear-gradient(45deg,#d6452a 0 10px,#eab43a 10px 20px)}
+body.skin-karton #loadtxt{color:#2b1d14;font-weight:600}
+body.skin-karton .brand{font-weight:400;font-size:26px;color:#2b1d14;text-shadow:2px 2px 0 #eab43a}body.skin-karton .brand span{color:#d6452a}body.skin-karton .brand img{display:none}
+body.skin-karton .tools{flex-wrap:wrap}body.skin-karton .tools button{flex:1 1 30%;white-space:nowrap;font-size:11.5px}
+/* oyuncu kartlari: masaya dizilmis kimlik kartlari */
+body.skin-karton .pl{opacity:1;padding:9px 12px;gap:0 12px;grid-template-columns:30px 1fr auto;transition:transform .15s}
+body.skin-karton .pl:not(.active){background:#e8d9b4;box-shadow:3px 3px 0 var(--ink);transform:scale(.97);transform-origin:left center}
+body.skin-karton .pl.active{background:#fff4d2;box-shadow:var(--sh),0 0 0 4px #eab43a;transform:translateX(6px)}
+body.skin-karton .pl.out{opacity:.45}
+body.skin-karton .pl .dot{width:28px;height:28px;border-radius:50%;border:3px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+body.skin-karton .pl .nm{font-weight:700}
+body.skin-karton .pl .cash{font-family:var(--display);font-size:16px;font-weight:400;letter-spacing:.01em}
+body.skin-karton .pl .sub{color:var(--muted);font-weight:500}body.skin-karton .pl .badges{color:var(--brass-2)}
+/* sag: arac cubugu */
+body.skin-karton .tools{background:#f6edd6;gap:6px;padding:6px}
+body.skin-karton .tools button{font-family:var(--ui);font-weight:700;color:var(--ink);background:#fff4d2;border:2px solid var(--ink);border-radius:4px;box-shadow:2px 2px 0 var(--ink);padding:7px 4px;transition:transform .08s,box-shadow .08s}
+body.skin-karton .tools button:hover{background:#eab43a}
+body.skin-karton .tools button:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+body.skin-karton .tools button.on{background:#1f7a6d;color:#fff}
+/* zar butonu: kalin domates dugme */
+body.skin-karton .btn{font-family:var(--display);font-weight:400;font-size:19px;letter-spacing:.02em;color:#fff;background:#d6452a;border:3px solid var(--ink);border-radius:6px;box-shadow:var(--sh);padding:11px 26px;text-shadow:2px 2px 0 rgba(43,29,20,.55);transition:transform .08s,box-shadow .08s}
+body.skin-karton .btn:hover{filter:none;background:#e0532f}
+body.skin-karton .btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+body.skin-karton .btn:disabled{filter:none;background:#c7b48d;color:#8a7658;text-shadow:none;box-shadow:2px 2px 0 #8a7658;border-color:#8a7658}
+body.skin-karton .btn.ghost{background:#fff4d2;color:var(--ink);border:3px solid var(--ink);text-shadow:none;box-shadow:var(--sh)}body.skin-karton .btn.ghost:hover{background:#eab43a}
+body.skin-karton kbd{background:var(--ink);color:#fff4d2;border-radius:3px;font-family:var(--ui)}
+/* alt serit: sira + sure + zar */
+body.skin-karton #hud{padding:12px 16px 12px 20px;gap:18px;transform:translateX(-50%) rotate(-.4deg)}
+body.skin-karton #turnlabel b{font-family:var(--display);font-weight:400;font-size:20px;color:var(--ink)}
+body.skin-karton #timer{background:#e2d3ae;border:2px solid var(--ink);height:12px;top:-9px;border-radius:3px}
+body.skin-karton #timer i{background:repeating-linear-gradient(45deg,#1f7a6d 0 8px,#2a9686 8px 16px)}
+body.skin-karton #dicetxt{color:var(--ink);font-weight:400;text-shadow:2px 2px 0 #eab43a}
+/* tapu / karar kartlari: gercek kart gibi, hafif egik */
+body.skin-karton #veil{background:rgba(43,29,20,.45);backdrop-filter:none}
+body.skin-karton .deed{background:#fffaf0;border:4px solid var(--ink);border-radius:8px;box-shadow:8px 8px 0 var(--ink);color:var(--ink);width:340px;transform:rotate(-1deg)}
+body.skin-karton .deed-band{border-bottom:4px solid var(--ink);padding:16px 20px 12px}
+body.skin-karton .deed-band h2{font-family:var(--display);font-weight:400;font-size:30px;text-shadow:2px 2px 0 rgba(43,29,20,.5)}
+body.skin-karton .row{border-bottom:2px dotted #b9a47a;color:var(--ink)}body.skin-karton .row span:first-child{color:#5a4733}
+body.skin-karton .row.cur{background:#eab43a;font-weight:800;margin:0 -22px;padding:8px 22px}
+body.skin-karton .note{color:#6b5640}
+body.skin-karton .deed-foot .btn{font-size:14px;padding:9px 10px;min-width:110px;white-space:nowrap}
+body.skin-karton .deed-foot .btn.ghost{color:var(--ink);border-color:var(--ink)}
+body.skin-karton .flights button{border:3px solid var(--ink);border-radius:4px;box-shadow:2px 2px 0 var(--ink);text-shadow:1px 1px 0 rgba(43,29,20,.55)}
+/* olay karti: karton stili */
+body.skin-karton .pos{color:var(--good)}body.skin-karton .neg{color:var(--bad)}
+body.skin-karton .float{text-shadow:2px 2px 0 #fff4d2;font-family:var(--display);font-weight:400}
+body.skin-karton #tip{background:#fff4d2;color:var(--ink)}body.skin-karton #tip b{font-family:var(--display);font-weight:400}
+body.skin-karton #win{background:rgba(43,29,20,.6);backdrop-filter:none}
+body.skin-karton #win .box{background:#fff4d2;border:4px solid var(--ink);border-radius:8px;box-shadow:8px 8px 0 var(--ink);color:var(--ink)}
+body.skin-karton #win h1{font-weight:400;color:#d6452a;text-shadow:3px 3px 0 #eab43a}body.skin-karton #win p{color:#4a3a2b}
+body.skin-karton .tag{color:#6b5640}
+
+/* ---- Unity arayuz temasi: Resources/UI sprite'lari ---- */
+.pl .dot img{display:none}
+body.skin-unity .pl .dot{width:34px;height:34px;border-radius:0;background:none!important;grid-row:1/3}
+body.skin-unity .pl .dot img{display:block;width:34px;height:34px}
+body.skin-unity .panel{background:none;backdrop-filter:none;border:0;border-radius:0;box-shadow:none;border-image:url(assets/ui/panel_glass_card.png) 44 fill/22px/0 stretch;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+body.skin-unity .pl.active{box-shadow:none;filter:drop-shadow(0 0 8px var(--brass)) drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+body.skin-unity .pl{padding:14px 22px;grid-template-columns:36px 1fr auto}
+body.skin-unity .btn,body.skin-unity .tools button{white-space:nowrap}
+body.skin-unity .tools{padding:14px 18px}
+body.skin-unity .tools button{border:0;background:url(assets/ui/btn_sapphire_normal.png) 100% 100%/100% 100% no-repeat;color:#fff;padding:14px 6px 6px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+body.skin-unity .tools button:hover{background-image:url(assets/ui/btn_sapphire_hover.png)}
+body.skin-unity .tools button.on{background-image:url(assets/ui/btn_gold_normal.png)}
+body.skin-unity .btn{background:url(assets/ui/btn_emerald_normal.png) 100% 100%/100% 100% no-repeat;color:#fff;box-shadow:none;border-radius:0;padding:20px 28px 9px;text-shadow:0 1px 3px rgba(0,0,0,.55);min-height:62px}
+body.skin-unity .btn:hover{background-image:url(assets/ui/btn_emerald_hover.png);filter:none}
+body.skin-unity .btn.ghost{background-image:url(assets/ui/btn_ruby_normal.png);color:#fff;border:0}
+body.skin-unity .btn.ghost:hover{background-image:url(assets/ui/btn_ruby_hover.png);background-color:transparent}
+body.skin-unity .btn:disabled{filter:grayscale(1) brightness(.7)}
+body.skin-unity kbd{background:rgba(0,0,0,.3);color:#fff}
+body.skin-unity .deed{background:url(assets/ui/deed_card_bg.png) 100% 100%/100% 100% no-repeat;box-shadow:none;border-radius:0;width:370px;min-height:510px;padding:20px 18px 24px;filter:drop-shadow(0 24px 40px rgba(0,0,0,.6))}
+/* Unity BusinessTourTurnHUD yerlesimi: ustte sira+sure karti, altta buyuk ZAR AT */
+body.skin-unity #hud{display:contents}
+body.skin-unity #turnlabel{position:fixed;top:14px;left:50%;transform:translateX(-50%);min-width:300px;padding:12px 22px 16px;z-index:3;text-align:left;background:rgba(10,18,36,.92);border:1px solid #2f4a86;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+body.skin-unity #turnlabel b{font-size:17px}
+body.skin-unity #timer{position:fixed;top:68px;left:calc(50% - 138px);right:auto;width:276px;z-index:4}
+body.skin-unity #dicetxt{position:fixed;bottom:40px;left:calc(50% + 120px);z-index:3;font-size:22px}
+body.skin-unity #rollbtn{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);min-width:200px;z-index:3}
+/* Unity DecisionModalUI: Veresiye defter sayfasi (krem kagit, mavi cizgi, kirmizi marjin) */
+body.skin-unity .deed .deed-body{background:linear-gradient(90deg,transparent 0 12px,rgba(217,61,61,.75) 12px 13.5px,transparent 13.5px),repeating-linear-gradient(180deg,transparent 0 21px,rgba(173,194,219,.5) 21px 22px),rgba(247,242,230,.96);margin:0 -4px;padding:8px 22px 8px 26px;border-radius:2px}
+body.skin-unity .deed-band{border-radius:10px}
+body.skin-unity .deed-foot .btn.ghost{color:#fff}
+body.skin-unity #timer{background:url(assets/ui/timer_bar_bg.png) 100% 100%/100% 100%;height:16px;top:-14px;border-radius:0}
+body.skin-unity #timer i{background:url(assets/ui/timer_bar_fill.png) 0 0/auto 100% no-repeat;background-size:100% 100%}
+.eic{float:left;height:46px;margin:0 12px 0 0}
+#win img{display:block;margin:0 auto 6px}
+
+/* =====================================================================
+   DEFTER & PORTFOY — Karton masa oyunu dili + Unity/Koyu tema uyumlu
+   ===================================================================== */
+.gg-ov{
+  position:fixed;inset:0;z-index:14;display:none;align-items:center;justify-content:center;
+  padding:16px;background:rgba(8,13,26,.62);backdrop-filter:blur(4px);
+}
+.gg-ov.show{display:flex}
+.gg-modal{
+  --m-bg:#141d33;--m-paper:#18233d;--m-card:#1f2d4f;--m-card-2:#25365e;--m-head:#11192d;
+  --m-border:rgba(255,255,255,.15);--m-border-w:1.5px;--m-sub-w:1px;
+  --m-sh:0 24px 60px rgba(0,0,0,.55);--m-csh:0 3px 10px rgba(0,0,0,.22);--m-bsh:0 2px 6px rgba(0,0,0,.22);
+  --m-text:#eef1f8;--m-muted:#97a6c4;--m-accent:#e3b45c;--m-accent-fg:#1e1505;
+  --m-teal:#28b5a0;--m-good:#3ecf8e;--m-bad:#ff6b6b;--m-rule:rgba(255,255,255,.08);
+  --m-r:14px;--m-cr:10px;--m-faded:rgba(255,255,255,.04);
+  width:min(94vw,1140px);height:min(88vh,760px);max-height:calc(100vh - 32px);
+  display:flex;flex-direction:column;overflow:hidden;
+  background:var(--m-bg);color:var(--m-text);font-family:var(--ui);
+  border:var(--m-border-w) solid var(--m-border);border-radius:var(--m-r);box-shadow:var(--m-sh);
+  animation:ggPop .18s cubic-bezier(.2,.9,.3,1.15);
+}
+@keyframes ggPop{from{transform:translateY(14px) scale(.97);opacity:0}}
+body.skin-karton .gg-ov{background:rgba(43,29,20,.54);backdrop-filter:none}
+body.skin-karton .gg-modal{
+  --m-bg:#f6edd6;--m-paper:#fffaf0;--m-card:#fff4d2;--m-card-2:#ede0be;--m-head:#ebdcb5;
+  --m-border:#2b1d14;--m-border-w:3.5px;--m-sub-w:2px;
+  --m-sh:7px 7px 0 #2b1d14;--m-csh:3px 3px 0 #2b1d14;--m-bsh:2px 2px 0 #2b1d14;
+  --m-text:#2b1d14;--m-muted:#6f5b46;--m-accent:#eab43a;--m-accent-fg:#2b1d14;
+  --m-teal:#1f7a6d;--m-good:#187a3b;--m-bad:#c4311a;--m-rule:rgba(138,116,84,.26);
+  --m-r:12px;--m-cr:9px;--m-faded:rgba(235,220,181,.48);
+}
+body.skin-unity .gg-ov{background:rgba(8,14,28,.66);backdrop-filter:blur(3px)}
+body.skin-unity .gg-modal{
+  --m-bg:#14203b;--m-paper:#1a294a;--m-card:#22345e;--m-card-2:#101a32;--m-head:#0e172c;
+  --m-border:#4b6cb0;--m-border-w:2px;--m-sub-w:1.5px;
+  --m-sh:0 22px 54px rgba(0,0,0,.62);--m-csh:0 3px 0 rgba(0,0,0,.35);--m-bsh:0 2px 0 rgba(0,0,0,.35);
+  --m-text:#f0f4ff;--m-muted:#9eb3dc;--m-accent:#e8b948;--m-accent-fg:#1d1505;
+  --m-teal:#29a896;--m-good:#47d68f;--m-bad:#ff7272;--m-rule:rgba(158,179,220,.16);
+  --m-r:12px;--m-cr:9px;--m-faded:rgba(255,255,255,.04);
+}
+
+/* Modal ust baslik */
+.gg-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 16px;background:var(--m-head);border-bottom:var(--m-border-w) solid var(--m-border);
+}
+.gg-title{display:flex;align-items:center;gap:10px;min-width:0}
+.gg-title-ic{
+  width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex:none;
+  background:var(--m-accent);color:var(--m-accent-fg);
+  border:var(--m-sub-w) solid var(--m-border);box-shadow:var(--m-bsh);
+}
+.gg-title h2{font-family:var(--display);font-size:21px;font-weight:800;letter-spacing:.01em;line-height:1}
+body.skin-karton .gg-title h2{font-weight:400;font-size:22px}
+.gg-title .gg-sub{font-size:12px;color:var(--m-muted);font-weight:600;margin-left:2px}
+.gg-head-r{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.gg-close{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 11px;
+  font:700 13px var(--ui);color:var(--m-text);background:var(--m-card);
+  border:var(--m-sub-w) solid var(--m-border);border-radius:8px;box-shadow:var(--m-bsh);cursor:pointer;
+}
+.gg-close:hover{background:#d6452a;color:#fff}
+.gg-close kbd{margin:0;font-size:10px;padding:1px 5px;background:rgba(0,0,0,.18);color:inherit}
+
+/* Kaydirma cubugu */
+.gg-scroll{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--m-muted) transparent}
+.gg-scroll::-webkit-scrollbar{width:7px}
+.gg-scroll::-webkit-scrollbar-thumb{background:rgba(128,112,92,.45);border-radius:6px}
+.gg-scroll::-webkit-scrollbar-track{background:transparent}
+
+/* =================== PORTFOY (TEK EKRAN YAN YANA SUTUNLAR) =================== */
+#port .gg-modal{width:min(96vw,1220px);height:min(88vh,680px)}
+.pt-cols{
+  flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--pcols,4),minmax(0,1fr));
+  gap:10px;padding:12px 14px 14px;background:var(--m-bg);overflow:hidden;
+}
+.pt-col{
+  display:flex;flex-direction:column;min-height:0;min-width:0;
+  background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);
+  border-radius:var(--m-cr);box-shadow:var(--m-csh);overflow:hidden;
+}
+.pt-col.out{opacity:.52}
+.pt-col.active{box-shadow:var(--m-csh),0 0 0 2.5px var(--m-accent)}
+.pt-col-hd{
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:9px 11px;background:var(--m-head);border-bottom:var(--m-sub-w) solid var(--m-border);
+  border-top:5px solid var(--pcol,#d6452a);
+}
+.pt-col-who{display:flex;align-items:center;gap:7px;min-width:0}
+.pt-dot{
+  width:13px;height:13px;border-radius:50%;flex:none;
+  border:var(--m-sub-w) solid var(--m-border);
+}
+.pt-pname{font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-pcash{font-family:var(--display);font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--m-good)}
+body.skin-karton .pt-pcash{font-weight:400;font-size:15.5px}
+.pt-col-list{
+  flex:1;min-height:0;padding:8px;display:flex;flex-direction:column;gap:7px;
+}
+.pt-none{padding:18px 8px;text-align:center;font-size:12px;font-weight:600;color:var(--m-muted)}
+
+/* Minik tapu karti */
+.pt-card{
+  display:flex;flex-direction:column;overflow:hidden;text-align:left;padding:0;width:100%;
+  background:var(--m-card);color:var(--m-text);cursor:pointer;
+  border:var(--m-sub-w) solid var(--m-border);border-radius:8px;box-shadow:var(--m-bsh);
+  transition:transform .08s;flex:none;
+}
+.pt-card:hover{transform:translateY(-1px)}
+.pt-card.open{box-shadow:0 0 0 2px var(--m-accent),var(--m-bsh)}
+.pt-c-band{
+  padding:4px 8px;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:4px;
+  border-bottom:var(--m-sub-w) solid var(--m-border);
+}
+.pt-c-name{font-weight:800;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:1px 1px 0 rgba(0,0,0,.4)}
+.pt-c-badges{display:inline-flex;align-items:center;gap:3px;flex:none}
+.pt-c-fest{font-size:9.5px;font-weight:800;padding:0 4px;border-radius:3px;background:#eab43a;color:#2b1d14;border:1px solid #2b1d14}
+.pt-c-mono{font-size:10px;line-height:1;color:#ffe678;text-shadow:0 1px 1px rgba(0,0,0,.5)}
+.pt-c-main{display:flex;align-items:center;gap:8px;padding:6px 8px}
+.pt-c-img{
+  width:44px;height:44px;object-fit:contain;flex:none;
+  background:var(--m-paper);border:1.5px solid var(--m-border);border-radius:6px;padding:2px;
+}
+.pt-c-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pt-c-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
+.pt-c-rent{font-family:var(--display);font-size:15.5px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--m-good);line-height:1}
+body.skin-karton .pt-c-rent{font-weight:400;font-size:16px}
+.pt-c-lv{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--m-text)}
+.pt-c-drawer{
+  padding:6px 8px 7px;background:var(--m-paper);border-top:1.5px dashed var(--m-rule);
+  display:flex;flex-direction:column;gap:2px;font-size:11px;
+}
+.pt-c-r{display:flex;justify-content:space-between;padding:1.5px 4px;border-radius:4px}
+.pt-c-r span{color:var(--m-muted);font-weight:600}
+.pt-c-r b{font-variant-numeric:tabular-nums;font-weight:800}
+.pt-c-r.cur{background:var(--m-accent);color:var(--m-accent-fg)}
+.pt-c-r.cur span{color:var(--m-accent-fg);font-weight:800}
+.pt-c-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  margin-top:4px;padding-top:4px;border-top:1px dashed var(--m-rule);font-size:10.5px;font-weight:700;color:var(--m-muted);
+}
+.pt-c-loc{
+  padding:2px 7px;border-radius:5px;border:1.5px solid var(--m-border);
+  background:var(--m-teal);color:#fff;font:700 10.5px var(--ui);cursor:pointer;
+}
+.pt-c-loc:hover{filter:brightness(1.1)}
+
+/* =================== DEFTER (SERVET GRAFIGI) =================== */
+.lg-legbar{
+  flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
+  padding:11px 16px;background:var(--m-bg);border-bottom:var(--m-sub-w) solid var(--m-border);
+}
+.lg-leg{
+  display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;text-align:left;
+  background:var(--m-paper);color:var(--m-text);
+  border:var(--m-sub-w) solid var(--m-border);border-radius:var(--m-cr);box-shadow:var(--m-bsh);
+  transition:transform .08s,opacity .15s,background .12s;min-width:0;
+}
+.lg-leg:hover{transform:translateY(-1px);background:var(--m-card)}
+.lg-leg.off{opacity:.42;background:var(--m-faded);border-style:dashed;box-shadow:none}
+.lg-leg.off .lg-leg-nm{text-decoration:line-through}
+.lg-leg-sw{
+  width:16px;height:16px;border-radius:50%;flex:none;
+  border:var(--m-sub-w) solid var(--m-border);box-shadow:1px 1px 0 rgba(0,0,0,.28);
+}
+.lg-leg-mid{min-width:0;flex:1}
+.lg-leg-nm{font-weight:800;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg-leg-nm span{font-size:10.5px;color:var(--m-muted);font-weight:600;margin-left:4px}
+.lg-leg-val{font-family:var(--display);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:1px}
+body.skin-karton .lg-leg-val{font-weight:400;font-size:18px}
+.lg-leg-rk{
+  font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;flex:none;
+  background:var(--m-card-2);border:1.5px solid var(--m-border);color:var(--m-muted);
+}
+.lg-leg:first-child:not(.off) .lg-leg-rk{background:var(--m-accent);color:var(--m-accent-fg)}
+
+.lg-stage{
+  flex:1;min-height:0;padding:14px 16px 16px;background:var(--m-bg);
+  display:flex;flex-direction:column;
+}
+.lg-canvas-box{
+  position:relative;flex:1;min-height:0;width:100%;
+  background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);
+  border-radius:var(--m-cr);box-shadow:var(--m-csh);overflow:hidden;
+}
+.lg-svg{width:100%;height:100%;display:block;cursor:crosshair}
+.lg-tip{
+  position:absolute;top:12px;left:12px;z-index:3;pointer-events:none;
+  min-width:196px;padding:9px 11px;background:var(--m-card);color:var(--m-text);
+  border:var(--m-sub-w) solid var(--m-border);border-radius:9px;box-shadow:var(--m-csh);
+  font-size:12px;line-height:1.35;
+}
+.lg-tip-hd{
+  font-family:var(--display);font-size:13.5px;font-weight:800;padding-bottom:5px;margin-bottom:5px;
+  border-bottom:1.5px dashed var(--m-rule);display:flex;justify-content:space-between;align-items:center;
+}
+body.skin-karton .lg-tip-hd{font-weight:400;font-size:14px}
+.lg-tip-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2.5px 0}
+.lg-tip-row.dim{opacity:.52}
+.lg-tip-l{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.lg-tip-l i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--m-border);flex:none}
+.lg-tip-row b{font-family:var(--display);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+body.skin-karton .lg-tip-row b{font-weight:400;font-size:13.5px}
+
+@media (max-width:1020px){
+  .lg-legbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:780px){
+  .pt-cols{grid-template-columns:repeat(2,minmax(0,1fr));overflow-y:auto}
+}
+/* aksiyon kamerasi efekt katmani */
+#action{position:fixed;inset:0;pointer-events:none;overflow:hidden;--c:#d6452a;--ink2:#1d120c}
+#action.violet{--c:#6b2f9c}#action.mustard{--c:#eab43a}#action.teal{--c:#1f7a6d}
+#action>*{opacity:0;position:absolute}
+body.action #action::before,body.action #action::after{content:'';position:absolute;left:0;right:0;height:4.5vh;background:var(--ink2)}
+body.action #action::before{top:0}body.action #action::after{bottom:0}
+body.action .brand{top:calc(4.5vh + 6px);z-index:1}body.action #players{top:calc(4.5vh + 52px)}
+#action .lines{inset:-20%;background:repeating-conic-gradient(from 0deg,var(--ink2) 0 .45deg,transparent .45deg 2.3deg,var(--ink2) 2.3deg 2.6deg,transparent 2.6deg 6.1deg);-webkit-mask:radial-gradient(closest-side,transparent 52%,#000 96%);mask:radial-gradient(closest-side,transparent 52%,#000 96%)}
+#action .dots{inset:0;background:radial-gradient(var(--c) 32%,transparent 34%) 0 0/13px 13px;-webkit-mask:linear-gradient(15deg,#000,transparent 48%);mask:linear-gradient(15deg,#000,transparent 48%)}
+#action .banner{left:5vw;bottom:23vh;transform:rotate(-8deg) skewX(-8deg)}
+#action .word{display:block;font:400 clamp(54px,10vw,150px)/1 'Alfa Slab One',Rockwell,'Arial Black',serif;color:#fff4d2;-webkit-text-stroke:10px var(--ink2);paint-order:stroke fill;text-shadow:9px 9px 0 var(--c);white-space:nowrap}
+#action .sub{display:inline-block;margin-top:10px;padding:5px 16px;background:var(--ink2);color:#fff4d2;font:700 17px Rubik,sans-serif}
+#action .sub:empty{display:none}
+#action .go{right:7vw;top:30vh;font:900 clamp(34px,5vw,74px)/1.15 'Yu Gothic','Meiryo',sans-serif;color:var(--c);-webkit-text-stroke:7px var(--ink2);paint-order:stroke fill;writing-mode:vertical-rl}
+#action .go b{display:inline-block}
+#action.show .lines{animation:aLines .9s steps(5) both}
+#action.show .dots{animation:aDots 1.1s ease-out both}
+#action.show .banner{animation:aSlam .32s cubic-bezier(.2,1.5,.4,1) both}
+#action.show.menace .go{opacity:1}
+#action.show.menace .go b{animation:aGo .55s ease-in-out infinite alternate}
+#action.show.menace .go b:nth-child(2){animation-delay:.18s;margin-right:22px}#action.show.menace .go b:nth-child(3){animation-delay:.36s}
+@keyframes aLines{0%{opacity:.75;transform:scale(1.25) rotate(0)}20%{opacity:.55;transform:scale(1) rotate(1deg)}100%{opacity:0;transform:scale(1.05) rotate(3deg)}}
+@keyframes aDots{0%{opacity:0}15%{opacity:.8}100%{opacity:.35}}
+@keyframes aSlam{0%{opacity:0;transform:rotate(-8deg) skewX(-8deg) scale(2.6)}100%{opacity:1;transform:rotate(-8deg) skewX(-8deg) scale(1)}}
+@keyframes aGo{from{transform:translate(0,0) rotate(-6deg)}to{transform:translate(6px,-10px) rotate(7deg)}}
+@media (prefers-reduced-motion:reduce){#action .lines{display:none}#action.show .banner{animation:none;opacity:1}}
+/* poz kamerasi alt seridi */
+#posebar{position:fixed;left:50%;bottom:24px;transform:translate(-50%,18px);z-index:8;display:flex;align-items:center;gap:12px;padding:12px 24px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .24s ease,transform .28s cubic-bezier(.2,.9,.3,1.1);background:rgba(15,22,38,.88);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16);border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.45);color:#eef1f8}
+#posebar.show{opacity:1;transform:translate(-50%,0)}
+#posebar .pdot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+#posebar .ptxt{font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#posebar.buyout{border-color:#e5484d;box-shadow:0 14px 36px rgba(214,69,42,.35)}
+body.skin-karton #posebar{background:#fff4d2;backdrop-filter:none;border:3px solid var(--ink);border-radius:6px;box-shadow:5px 5px 0 var(--ink);color:var(--ink);transform:translate(-50%,18px) rotate(-.6deg)}
+body.skin-karton #posebar.show{transform:translate(-50%,0) rotate(-.6deg)}
+body.skin-karton #posebar .pdot{border:2px solid var(--ink);box-shadow:1px 1px 0 var(--ink)}
+body.skin-karton #posebar .ptxt{font-weight:400;font-size:21px}
+body.skin-karton #posebar.buyout{background:#ffe5c8;border-color:#b53720;box-shadow:5px 5px 0 #b53720}
+body.posing #hud,body.posing #rollbtn,body.posing #dicetxt,body.posing #turnlabel,body.posing #timer,body.posing #tip,body.posing #inv-menu{opacity:0!important;pointer-events:none!important;transition:opacity .2s}
+/* yatirimci secim menusu ve bildirim */
+#inv-menu{position:fixed;z-index:9;width:236px;padding:11px 12px;font-size:12px;line-height:1.35}
+#inv-menu .im-head{display:flex;align-items:center;gap:9px;margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+#inv-menu .im-dot{width:13px;height:13px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.3)}
+#inv-menu .im-head b{display:block;font-size:13px}#inv-menu .im-head span{font-size:11px;color:var(--muted)}
+#inv-menu .im-sec{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:6px 0 4px}
+#inv-menu .im-row{display:flex;gap:5px;flex-wrap:wrap}
+#inv-menu .im-btn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 7px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);font:600 11.5px var(--ui);cursor:pointer}
+#inv-menu .im-btn:hover{background:rgba(255,255,255,.16)}
+#inv-menu .im-btn i{width:8px;height:8px;border-radius:50%;flex:none}
+#inv-menu .im-info{font-size:12px;margin:4px 0}
+#inv-menu .im-muted{font-size:11px;color:var(--muted)}
+#inv-menu .im-foot{display:flex;gap:6px;margin-top:9px}
+#inv-menu .im-act{flex:1;padding:6px 8px;border-radius:7px;border:1px solid var(--brass);background:var(--brass);color:#201606;font:700 11.5px var(--ui);cursor:pointer}
+#inv-menu .im-act.ghost{background:transparent;border-color:var(--line);color:var(--text)}
+body.skin-karton #inv-menu .im-dot{border:2px solid var(--ink)}
+body.skin-karton #inv-menu .im-btn{background:#fff4d2;border:2px solid var(--ink);border-radius:4px;box-shadow:2px 2px 0 var(--ink);color:var(--ink)}
+body.skin-karton #inv-menu .im-btn:hover{background:#eab43a}
+body.skin-karton #inv-menu .im-act{background:#d6452a;color:#fff;border:2px solid var(--ink);border-radius:4px;box-shadow:2px 2px 0 var(--ink)}
+body.skin-karton #inv-menu .im-act.ghost{background:#fff4d2;color:var(--ink)}
+#inv-toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-18px);z-index:9;padding:8px 16px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
+#inv-toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* =====================================================================
+   OYUN MENULERI: ANA MENU, KURULUM, NASIL OYNANIR, AYARLAR, DURAKLAT, OYUN SONU
+   ===================================================================== */
+body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,body.in-menu #turnlabel,body.in-menu #rollbtn,body.in-menu #dicetxt,body.in-menu #timer,body.in-menu .tag,body.in-menu #evt,body.in-menu #pickHint,body.in-menu #tip,body.in-menu #inv-menu{display:none!important}
+.turn-pill{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:10.5px;font-weight:800;letter-spacing:.04em;background:var(--ink-3);color:var(--text);vertical-align:1px}
+body.skin-karton .turn-pill{background:#eab43a;color:#2b1d14;border:1.5px solid #2b1d14}
+
+/* Ana Menu */
+#menu{position:fixed;inset:0;z-index:18;display:none;align-items:center;justify-content:flex-start;padding:24px clamp(20px,6vw,78px);background:radial-gradient(circle at 72% 48%,rgba(43,29,20,.04),rgba(43,29,20,.46));pointer-events:auto}
+#menu.show{display:flex}
+.menu-card{width:min(92vw,395px);padding:26px 26px 22px;display:flex;flex-direction:column;gap:14px;background:#f6edd6;color:#2b1d14;border:4px solid #2b1d14;border-radius:12px;box-shadow:9px 9px 0 #2b1d14;transform:rotate(-.6deg);animation:ggPop .22s cubic-bezier(.2,.9,.3,1.15)}
+.menu-logo{text-align:center;padding-bottom:10px;border-bottom:3px dashed #cbb78e}
+.menu-logo img{height:54px;margin-bottom:4px;filter:drop-shadow(2px 2px 0 rgba(43,29,20,.35))}
+.menu-logo h1{font-family:'Alfa Slab One','Rockwell',Georgia,serif;font-weight:400;font-size:48px;line-height:1;color:#2b1d14;text-shadow:3px 3px 0 #eab43a;letter-spacing:.01em}
+.menu-logo h1 span{color:#d6452a}
+.menu-badge{display:inline-block;margin-top:8px;padding:3px 11px;background:#eab43a;color:#2b1d14;border:2px solid #2b1d14;border-radius:99px;font:800 11px 'Rubik',sans-serif;letter-spacing:.1em;text-transform:uppercase;box-shadow:2px 2px 0 #2b1d14}
+.menu-btns{display:flex;flex-direction:column;gap:10px}
+.kbtn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:12px 18px;font:400 19px 'Alfa Slab One','Rockwell',Georgia,serif;letter-spacing:.02em;color:#fff;background:#d6452a;border:3px solid #2b1d14;border-radius:8px;box-shadow:4px 4px 0 #2b1d14;cursor:pointer;text-shadow:2px 2px 0 rgba(43,29,20,.5);transition:transform .08s,box-shadow .08s,background .12s}
+.kbtn:hover{background:#e35235;transform:translate(-1px,-1px);box-shadow:5px 5px 0 #2b1d14}
+.kbtn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #2b1d14}
+.kbtn.teal{background:#1f7a6d}.kbtn.teal:hover{background:#258d7e}
+.kbtn.blue{background:#2463a8}.kbtn.blue:hover{background:#2d75c4}
+.kbtn.mustard{background:#eab43a;color:#2b1d14;text-shadow:none}.kbtn.mustard:hover{background:#f3c04b}
+.kbtn.cream{background:#fff4d2;color:#2b1d14;text-shadow:none}.kbtn.cream:hover{background:#f6e2ab}
+.kbtn.sm{font-family:'Rubik',sans-serif;font-weight:800;font-size:14px;padding:9px 14px;text-shadow:none}
+.kbtn .sub-tag{display:block;font:700 11px 'Rubik',sans-serif;opacity:.92;letter-spacing:.02em;text-shadow:none;margin-top:2px}
+.kbtn.col{flex-direction:column;gap:1px;padding:10px 16px}
+.menu-foot{text-align:center;font:600 11.5px 'Rubik',sans-serif;color:#6f5b46;padding-top:4px}
+
+/* Modal boyutlari (Kurulum, Online, Ayarlar, Nasil Oynanir, Duraklat) */
+#setup,#online,#howto,#settings,#pause{z-index:22}
+#onlineBar{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:8;padding:7px 16px;font:700 13px var(--ui);display:flex;align-items:center;gap:8px;white-space:nowrap}
+#onlineBar.warn{background:#ffe0d8;color:#7a1c0c;border-color:#b53720}
+.onl-msg{padding:10px 13px;border-radius:8px;border:2px solid var(--m-border);background:var(--m-card);font-size:12.5px;font-weight:700;line-height:1.45}
+.onl-msg.err{background:#ffe0d8;border-color:#b53720;color:#7a1c0c}
+.onl-msg.ok{background:#daf5e6;border-color:#187a3b;color:#114d26}
+.onl-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.onl-card{padding:13px 14px;background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);border-radius:10px;box-shadow:var(--m-bsh);display:flex;flex-direction:column;gap:9px}
+.onl-card h3{font-family:var(--display);font-weight:400;font-size:17px;color:var(--m-text)}
+.onl-card p{font-size:12px;color:var(--m-muted);line-height:1.4}
+.onl-code-inp{width:100%;padding:9px 12px;font:800 18px var(--display);letter-spacing:.18em;text-transform:uppercase;text-align:center;color:var(--m-text);background:var(--m-card);border:2px solid var(--m-border);border-radius:8px;outline:none}
+.onl-code-inp:focus{background:#fff;color:#2b1d14;box-shadow:0 0 0 2px #eab43a}
+.onl-room-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;background:var(--m-card);border:2px solid var(--m-border);border-radius:10px;flex-wrap:wrap}
+.onl-code-pill{display:inline-flex;align-items:center;gap:8px;font-family:var(--display);font-size:22px;letter-spacing:.14em;color:#d6452a}
+.onl-copy{padding:5px 10px;font:800 11.5px var(--ui);border-radius:6px;border:2px solid var(--m-border);background:var(--m-paper);color:var(--m-text);cursor:pointer;box-shadow:1px 1px 0 var(--m-border)}
+.onl-copy:hover{background:#eab43a;color:#2b1d14}
+.onl-seat-tag{display:inline-block;padding:2px 7px;border-radius:99px;font:800 10.5px var(--ui);background:var(--m-card-2);border:1.5px solid var(--m-border);color:var(--m-text);margin-left:5px}
+.onl-seat-tag.me{background:#1f7a6d;color:#fff}
+.onl-seat-tag.host{background:#eab43a;color:#2b1d14}
+.onl-seat-tag.off{background:#ffe0d8;color:#7a1c0c;border-color:#b53720}
+.onl-prof-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 12px;background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);border-radius:10px;box-shadow:var(--m-bsh)}
+@media (max-width:680px){.onl-grid,.onl-prof-row{grid-template-columns:1fr}}
+.gg-modal.compact{width:min(94vw,760px);height:auto;max-height:min(90vh,760px)}
+.gg-modal.narrow{width:min(92vw,520px);height:auto;max-height:min(88vh,680px)}
+.gg-modal.pause-box{width:min(90vw,390px);height:auto}
+.gg-body-pad{padding:14px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.gg-foot{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:12px 18px;background:var(--m-head);border-top:var(--m-border-w) solid var(--m-border)}
+.gg-foot .kbtn{width:auto;min-width:130px;padding:10px 20px;font-size:16px}
+
+/* Segmented secim gruplari */
+.sec-lbl{font:800 11px var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--m-muted);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between}
+.seg-row{display:flex;gap:7px;flex-wrap:wrap}
+.seg-btn{flex:1;min-width:74px;padding:8px 10px;font:700 13px var(--ui);color:var(--m-text);background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);border-radius:8px;box-shadow:var(--m-bsh);cursor:pointer;transition:transform .08s,background .1s;text-align:center}
+.seg-btn:hover{background:var(--m-card)}
+.seg-btn.on{background:#eab43a;color:#2b1d14;box-shadow:0 0 0 2px #2b1d14 inset,var(--m-bsh)}
+.seg-btn:disabled{opacity:.38;cursor:not-allowed;filter:grayscale(.7)}
+.seg-note{font-size:11.5px;color:var(--m-muted);margin-top:6px;line-height:1.35}
+
+/* Kurulum oyuncu satirlari */
+.setup-players{display:flex;flex-direction:column;gap:8px}
+.sp-row{display:grid;grid-template-columns:28px 86px 1fr auto;gap:9px;align-items:center;padding:8px 10px;background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);border-radius:9px;box-shadow:var(--m-bsh)}
+.sp-row.with-team{grid-template-columns:28px 86px 86px 1fr auto}
+.sp-num{font-family:var(--display);font-size:15px;text-align:center;color:var(--m-muted)}
+.sp-type{padding:6px 8px;font:800 12px var(--ui);border-radius:7px;border:2px solid var(--m-border);cursor:pointer;background:#1f7a6d;color:#fff;box-shadow:1px 1px 0 var(--m-border)}
+.sp-type.bot{background:var(--m-card-2);color:var(--m-text)}
+.sp-team{padding:6px 8px;font:800 12px var(--ui);border-radius:7px;border:2px solid var(--m-border);cursor:pointer;color:#fff;box-shadow:1px 1px 0 var(--m-border);text-align:center}
+.sp-team.tA{background:#d6452a}.sp-team.tB{background:#2463a8}
+.team-bar{margin-top:7px;padding:7px 11px;border-radius:8px;border:2px solid var(--m-border);background:var(--m-card);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.team-bar.err{background:#ffe0d8;border-color:#b53720;color:#7a1c0c}
+.kbtn:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.6);transform:none!important}
+.sp-name{width:100%;padding:7px 10px;font:700 13.5px var(--ui);color:var(--m-text);background:var(--m-card);border:2px solid var(--m-border);border-radius:7px;outline:none}
+.sp-name:focus{background:#fff;color:#2b1d14;box-shadow:0 0 0 2px #eab43a}
+.sp-colors{display:flex;gap:5px;align-items:center}
+.sp-sw{width:24px;height:24px;border-radius:50%;border:2.5px solid var(--m-border);cursor:pointer;position:relative;transition:transform .1s;padding:0}
+.sp-sw:hover{transform:scale(1.14)}
+.sp-sw.on{box-shadow:0 0 0 2.5px #fff,0 0 0 5px #2b1d14;transform:scale(1.1)}
+.sp-sw.used:not(.on){opacity:.42}
+.setup-opts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.setup-card{padding:11px 13px;background:var(--m-card);border:var(--m-sub-w) solid var(--m-border);border-radius:10px;box-shadow:var(--m-bsh)}
+
+/* Ayarlar satirlari */
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px;background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);border-radius:9px;box-shadow:var(--m-bsh)}
+.set-info b{display:block;font-size:13.5px;font-weight:800}
+.set-info span{font-size:11.5px;color:var(--m-muted)}
+.set-ctrl{display:flex;align-items:center;gap:8px;flex:none}
+.set-range{width:130px;accent-color:#d6452a;cursor:pointer}
+.set-val{min-width:40px;text-align:right;font:800 13px var(--ui);font-variant-numeric:tabular-nums}
+.tog-btn{min-width:84px;padding:7px 12px;font:800 12.5px var(--ui);border-radius:8px;border:2px solid var(--m-border);cursor:pointer;background:var(--m-card-2);color:var(--m-text);box-shadow:2px 2px 0 var(--m-border)}
+.tog-btn.on{background:#1f7a6d;color:#fff}
+
+/* Nasil Oynanir */
+.howto-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.howto-card{padding:12px 14px;background:var(--m-paper);border:var(--m-sub-w) solid var(--m-border);border-radius:10px;box-shadow:var(--m-bsh)}
+.howto-card h3{font-family:var(--display);font-weight:400;font-size:16px;margin-bottom:7px;color:#d6452a;display:flex;align-items:center;gap:6px}
+.howto-card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.42;color:var(--m-text)}
+.howto-card li b{color:var(--m-text)}
+
+/* Duraklat */
+.pause-info{text-align:center;padding:8px 10px;background:var(--m-card);border:2px dashed var(--m-border);border-radius:8px;font-size:12.5px;font-weight:700;color:var(--m-muted)}
+
+/* Borc odeme & Festival karar listeleri */
+.pick-list{display:flex;flex-direction:column;gap:7px;padding:10px 20px 6px;max-height:290px;overflow-y:auto}
+.pick-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 11px;border-radius:7px;border:2.5px solid #2b1d14;background:#fff4d2;color:#2b1d14;font:700 13px var(--ui);cursor:pointer;text-align:left;box-shadow:2px 2px 0 #2b1d14}
+.pick-item:hover{background:#eab43a}
+.pick-item .pi-l{display:flex;align-items:center;gap:8px;min-width:0}
+.pick-item .pi-sw{width:12px;height:12px;border-radius:3px;border:1.5px solid #2b1d14;flex:none}
+.pick-item .pi-sub{display:block;font-size:11px;font-weight:600;color:#6f5b46}
+.pick-item .pi-v{font-family:var(--display);font-size:15px;font-weight:400;white-space:nowrap;color:#187a3b}
+.debt-banner{margin:10px 20px 2px;padding:9px 12px;background:#ffe0d8;border:2.5px solid #b53720;border-radius:7px;color:#7a1c0c;font-size:12.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+
+/* Zengin Oyun Sonu Ekrani */
+#win{position:fixed;inset:0;z-index:25;background:rgba(43,29,20,.58);display:none;align-items:center;justify-content:center;padding:16px}
+#win.show{display:flex}
+#win .win-card{width:min(94vw,860px);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;background:#f6edd6;color:#2b1d14;border:4px solid #2b1d14;border-radius:12px;box-shadow:9px 9px 0 #2b1d14;animation:ggPop .25s cubic-bezier(.2,.9,.3,1.15)}
+.win-head{display:flex;align-items:center;gap:16px;padding:16px 22px;background:#ebdcb5;border-bottom:3.5px solid #2b1d14}
+.win-head img{height:60px;flex:none;filter:drop-shadow(2px 2px 0 rgba(43,29,20,.3))}
+.win-head-txt{flex:1;min-width:0}
+.win-pill{display:inline-block;padding:2px 9px;background:#eab43a;color:#2b1d14;border:2px solid #2b1d14;border-radius:99px;font:800 10.5px 'Rubik',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+#win h1{font-family:'Alfa Slab One','Rockwell',Georgia,serif;font-weight:400;font-size:clamp(26px,4vw,38px);line-height:1.1;color:#d6452a;text-shadow:2px 2px 0 #eab43a;margin:4px 0}
+#win p#winwhy{margin:0;color:#4a3a2b;font:600 13.5px 'Rubik',sans-serif;line-height:1.4}
+.win-body{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;padding:14px 18px;overflow-y:auto}
+.win-sec{background:#fffaf0;border:2.5px solid #2b1d14;border-radius:9px;box-shadow:3px 3px 0 #2b1d14;padding:11px 13px;display:flex;flex-direction:column;gap:8px}
+.win-sec-hd{font:800 11px 'Rubik',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#6f5b46}
+.win-ranks{display:flex;flex-direction:column;gap:7px}
+.wr-row{display:grid;grid-template-columns:30px 16px 1fr auto;gap:8px;align-items:center;padding:8px 10px;background:#fff4d2;border:2px solid #2b1d14;border-radius:7px;font-size:13px}
+.wr-row.first{background:#ffe8a3;box-shadow:2px 2px 0 #2b1d14}
+.wr-row.out{opacity:.6}
+.wr-rk{font-family:'Alfa Slab One',serif;font-size:15px;text-align:center;color:#d6452a}
+.wr-dot{width:14px;height:14px;border-radius:50%;border:2px solid #2b1d14}
+.wr-nm b{display:block;font-weight:800}.wr-nm span{font-size:11px;color:#6f5b46;font-weight:600}
+.wr-val{font-family:'Alfa Slab One',serif;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
+.wr-team{background:#fff4d2;border:2.5px solid #2b1d14;border-radius:8px;overflow:hidden}
+.wr-team.first{background:#ffe8a3;box-shadow:2px 2px 0 #2b1d14}
+.wr-team-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-bottom:2px dashed rgba(43,29,20,.25)}
+.wr-team-hd .wr-tl{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}
+.wr-team-mem{display:flex;flex-direction:column;gap:4px;padding:6px 10px 8px}
+.wr-tm-row{display:grid;grid-template-columns:12px 1fr auto;gap:7px;align-items:center;font-size:12px}
+.wr-tm-row.out{opacity:.55;text-decoration:line-through}
+.win-chart{width:100%;height:210px;display:block}
+.win-foot{display:flex;justify-content:center;gap:12px;padding:13px 18px;background:#ebdcb5;border-top:3.5px solid #2b1d14}
+.win-foot .kbtn{width:auto;min-width:170px}
+@media (max-width:760px){
+  .setup-opts,.howto-grid,.win-body{grid-template-columns:1fr}
+  .sp-row{grid-template-columns:24px 74px 1fr;row-gap:7px}.sp-row.with-team{grid-template-columns:24px 74px 74px 1fr}.sp-colors{grid-column:1/-1;justify-content:flex-start}
+}
+
+/* Ilk oyun ogreticisi baloncugu */
+#tut{position:fixed;z-index:16;width:min(90vw,345px);padding:14px 16px 13px;background:#fff4d2;color:#2b1d14;border:3.5px solid #2b1d14;border-radius:11px;box-shadow:6px 6px 0 #2b1d14;display:none;flex-direction:column;gap:8px;animation:ggPop .2s cubic-bezier(.2,.9,.3,1.15)}
+#tut.show{display:flex}
+.tut-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tut-step{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;background:#eab43a;color:#2b1d14;border:2px solid #2b1d14;border-radius:99px;font:800 11px 'Rubik',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.tut-skip{background:transparent;border:0;color:#6f5b46;font:700 12px 'Rubik',sans-serif;cursor:pointer;padding:2px 4px;text-decoration:underline}
+.tut-skip:hover{color:#d6452a}
+#tut h4{font-family:'Alfa Slab One','Rockwell',Georgia,serif;font-weight:400;font-size:19px;line-height:1.15;color:#d6452a}
+#tut p{font:600 13px 'Rubik',sans-serif;line-height:1.45;color:#2b1d14}
+.tut-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:4px}
+.tut-dots{display:flex;gap:5px}
+.tut-dots i{width:8px;height:8px;border-radius:50%;background:#d9c29a;border:1.5px solid #2b1d14}
+.tut-dots i.on{background:#d6452a;transform:scale(1.15)}
+.tut-next{padding:7px 16px;font:800 13px 'Rubik',sans-serif;color:#fff;background:#1f7a6d;border:2.5px solid #2b1d14;border-radius:7px;box-shadow:2px 2px 0 #2b1d14;cursor:pointer}
+.tut-next:hover{background:#268f80}
+.tut-hi{outline:4px solid #eab43a!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(214,69,42,.35)!important;z-index:17!important}
+
+/* Klavye kisayollari tablosu (Nasil Oynanir) */
+.kbd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:4px}
+.kbd-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;background:var(--m-card);border:var(--m-sub-w) solid var(--m-border);border-radius:7px;font-size:12px;font-weight:700}
+.kbd-item kbd{margin:0;padding:2px 7px;font-size:11px;border-radius:4px}
+@media (max-width:680px){.kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 1280x720 ve dar pencerelerde HUD cakisma onleme */
+@media (max-width:1320px){
+  #players{width:236px;top:54px;gap:6px}
+  body.skin-karton .pl{padding:7px 10px}
+  #side{width:276px;top:14px;gap:8px}
+  #hud{bottom:16px;gap:14px;padding:10px 14px 10px 16px}
+}
+@media (max-width:1040px){
+  .brand,body.skin-karton .brand{left:12px;top:8px;font-size:19px;line-height:1.1}
+  #players{left:10px;top:38px;width:205px;gap:5px}
+  body.skin-karton .pl{padding:6px 8px;grid-template-columns:22px 1fr auto;gap:0 8px}
+  body.skin-karton .pl .dot{width:20px;height:20px}
+  body.skin-karton .pl .cash{font-size:13.5px}
+  #side{right:10px;top:10px;width:232px;gap:6px}
+  #hud{bottom:12px;gap:10px;padding:8px 12px;max-width:calc(100vw - 24px)}
+  #turnlabel{min-width:110px}#turnlabel b{font-size:16px}
+  body.skin-karton .btn{font-size:15px;padding:9px 16px}
+  #dicetxt{font-size:22px;min-width:60px}
+  .tag{display:none}
+}
+@media (max-height:660px){
+  .brand,body.skin-karton .brand{top:8px;font-size:20px;line-height:1.1}
+  #players{top:40px;gap:4px}
+  body.skin-karton .pl{padding:5px 9px}
+  .tag{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="action" aria-hidden="true"><div class="lines"></div><div class="dots"></div><div class="go"><b>ゴ</b><b>ゴ</b><b>ゴ</b></div><div class="banner"><span class="word"></span><span class="sub"></span></div></div>
+<div id="loading"><h1>Terra<span>via</span></h1><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">Modeller yükleniyor…</div></div>
+<div class="brand">Terra<span>via</span></div>
+<div id="players"></div>
+<div id="side">
+  <div class="panel tools">
+    <button id="bPause">Menü <kbd style="margin:0">ESC</kbd></button><button id="bCam">Kamera</button><button id="bAct">Aksiyon <kbd style="margin:0">A</kbd></button><button id="bPort">Portföy <kbd style="margin:0">P</kbd></button><button id="bLedger">Defter <kbd style="margin:0">D</kbd></button><button id="bSpec">İzleme modu</button><button id="bSnd">Ses</button><button id="bSkin">Arayüz</button>
+  </div>
+</div>
+<div id="port" class="gg-ov" role="dialog" aria-modal="true" aria-label="Portföy"><div class="gg-modal"></div></div>
+<div id="hud" class="panel">
+  <div id="timer" class="hidden"><i></i></div>
+  <div id="turnlabel"><div class="eyebrow"><span id="turnsub">Sıra</span><span id="turnBadge" class="turn-pill">Tur 1</span></div><b id="turnname">—</b></div>
+  <div id="dicetxt"></div>
+  <button class="btn" id="rollbtn" disabled>Zar At<kbd>SPACE</kbd></button>
+</div>
+<div id="ledger" class="gg-ov" role="dialog" aria-modal="true" aria-label="Defter"><div class="gg-modal"></div></div>
+<div id="evt" role="status" aria-live="polite"></div>
+<div id="pickHint" class="panel hidden"></div>
+<div id="onlineBar" class="panel hidden"></div>
+<div id="posebar" aria-hidden="true"><i class="pdot"></i><span class="ptxt"></span></div>
+<div id="tip" class="panel"></div>
+<div id="veil"><div id="deedwrap"></div></div>
+
+<!-- ANA MENU -->
+<div id="menu" role="dialog" aria-label="Ana Menü">
+  <div class="menu-card">
+    <div class="menu-logo">
+      <svg width="64" height="44" viewBox="0 0 64 44" fill="none" aria-hidden="true" style="margin-bottom:4px;filter:drop-shadow(2px 2px 0 #2b1d14)">
+        <path d="M8 34L4 12L19 22L32 6L45 22L60 12L56 34H8Z" fill="#eab43a" stroke="#2b1d14" stroke-width="3.5" stroke-linejoin="round"/>
+        <rect x="8" y="34" width="48" height="7" rx="2.5" fill="#d6452a" stroke="#2b1d14" stroke-width="3"/>
+        <circle cx="32" cy="6" r="4" fill="#fff4d2" stroke="#2b1d14" stroke-width="2.5"/>
+        <circle cx="4" cy="12" r="3.2" fill="#fff4d2" stroke="#2b1d14" stroke-width="2.2"/>
+        <circle cx="60" cy="12" r="3.2" fill="#fff4d2" stroke="#2b1d14" stroke-width="2.2"/>
+      </svg>
+      <h1>Terra<span>via</span></h1>
+      <div class="menu-badge">Dünya Turu · Masa Oyunu</div>
+    </div>
+    <div class="menu-btns">
+      <button class="kbtn" id="mNew">Yeni Oyun</button>
+      <button class="kbtn blue" id="mOnline">Online Oyna</button>
+      <button class="kbtn teal col hidden" id="mCont"><span>Devam Et</span><span class="sub-tag" id="mContSub"></span></button>
+      <button class="kbtn mustard" id="mHow">Nasıl Oynanır</button>
+      <button class="kbtn cream" id="mSet">Ayarlar</button>
+    </div>
+    <div class="menu-foot">2–4 Oyuncu · Karton Masa Oyunu</div>
+  </div>
+</div>
+
+<!-- OYUN KURULUMU -->
+<div id="setup" class="gg-ov" role="dialog" aria-modal="true" aria-label="Oyun Kurulumu">
+  <div class="gg-modal compact">
+    <div class="gg-head">
+      <div class="gg-title">
+        <div class="gg-title-ic">🎲</div>
+        <h2>OYUN KURULUMU</h2>
+        <span class="gg-sub">Oyuncular ve Kurallar</span>
+      </div>
+      <div class="gg-head-r"><button class="gg-close" id="setupClose">✕ <kbd>ESC</kbd></button></div>
+    </div>
+    <div class="gg-body-pad gg-scroll">
+      <div>
+        <div class="sec-lbl"><span>Oyun Modu</span><span id="setupModeNote">Herkes kendi adına yarışır</span></div>
+        <div class="seg-row" id="setupMode">
+          <button class="seg-btn on" data-tmode="ffa">Herkes Tek</button>
+          <button class="seg-btn" data-tmode="team">Takımlı 2v2</button>
+        </div>
+      </div>
+      <div>
+        <div class="sec-lbl"><span>Oyuncu Sayısı</span><span id="setupInvNote">20 yatırımcı paylaştırılır</span></div>
+        <div class="seg-row" id="setupCounts">
+          <button class="seg-btn" data-n="2">2 Oyuncu</button>
+          <button class="seg-btn" data-n="3">3 Oyuncu</button>
+          <button class="seg-btn on" data-n="4">4 Oyuncu</button>
+        </div>
+      </div>
+      <div>
+        <div class="sec-lbl"><span id="setupPlayersLbl">Oyuncular (Tür · İsim · Renk)</span><span>Renkler çakışmaz</span></div>
+        <div class="setup-players" id="setupPlayers"></div>
+        <div class="team-bar hidden" id="setupTeamBar"></div>
+      </div>
+      <div class="setup-opts">
+        <div class="setup-card">
+          <div class="sec-lbl"><span>Bot Zorluğu</span></div>
+          <div class="seg-row" id="setupDiff">
+            <button class="seg-btn" data-diff="easy">Kolay</button>
+            <button class="seg-btn on" data-diff="normal">Normal</button>
+            <button class="seg-btn" data-diff="hard">Zor</button>
+          </div>
+          <div class="seg-note" id="setupDiffNote">Dengeli alım ve yükseltme kararları verir.</div>
+        </div>
+        <div class="setup-card">
+          <div class="sec-lbl"><span>Oyun Süresi</span></div>
+          <div class="seg-row" id="setupLen">
+            <button class="seg-btn on" data-len="0">Klasik</button>
+            <button class="seg-btn" data-len="15">15 Tur</button>
+            <button class="seg-btn" data-len="25">25 Tur</button>
+            <button class="seg-btn" data-len="40">40 Tur</button>
+          </div>
+          <div class="seg-note" id="setupLenNote">Zafer koşullarından biri gerçekleşene kadar sürer.</div>
+        </div>
+      </div>
+    </div>
+    <div class="gg-foot">
+      <button class="kbtn cream sm" id="setupBack">Ana Menü</button>
+      <button class="kbtn" id="setupStart">Oyunu Başlat</button>
+    </div>
+  </div>
+</div>
+
+<!-- ONLINE LOBI -->
+<div id="online" class="gg-ov" role="dialog" aria-modal="true" aria-label="Online Oyna">
+  <div class="gg-modal compact">
+    <div class="gg-head">
+      <div class="gg-title">
+        <div class="gg-title-ic">🌐</div>
+        <h2>ONLINE OYNA</h2>
+        <span class="gg-sub" id="onlHeadSub">Hakem Sunucu · 2–4 Oyuncu</span>
+      </div>
+      <div class="gg-head-r"><button class="gg-close" id="onlClose">✕ <kbd>ESC</kbd></button></div>
+    </div>
+
+    <!-- Giris Ekrani -->
+    <div class="gg-body-pad gg-scroll" id="onlEntry">
+      <div class="onl-msg hidden" id="onlMsg"></div>
+      <div class="onl-room-hd hidden" id="onlReconn">
+        <div>
+          <div style="font-size:11px;font-weight:800;color:var(--m-muted);text-transform:uppercase">Önceki Oturum Bulundu</div>
+          <div style="font-size:13.5px;font-weight:800" id="onlReconnTxt">Oda —</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="kbtn teal sm" id="onlReconnBtn" style="width:auto">Odaya Geri Dön</button>
+          <button type="button" class="kbtn cream sm" id="onlReconnDrop" style="width:auto">Unut</button>
+        </div>
+      </div>
+      <div>
+        <div class="sec-lbl"><span>Oyuncu Profilin (İsim · Renk)</span><span>Diğer oyuncular seni böyle görür</span></div>
+        <div class="onl-prof-row">
+          <input type="text" class="sp-name" id="onlName" maxlength="16" value="Oyuncu" placeholder="İsmin">
+          <div class="sp-colors" id="onlColors"></div>
+        </div>
+      </div>
+      <div class="onl-grid">
+        <div class="onl-card">
+          <h3>Yeni Oda Kur</h3>
+          <p>Özel 5 harfli oda kodu oluştur. Kuralları belirle, arkadaşlarını davet et; boş koltuklara bot oturur.</p>
+          <button type="button" class="kbtn" id="onlCreate" style="margin-top:auto">Oda Kur</button>
+        </div>
+        <div class="onl-card">
+          <h3>Odaya Katıl</h3>
+          <p>Kurucudan aldığın oda kodunu gir ve masadaki boş koltuğa otur.</p>
+          <input type="text" class="onl-code-inp" id="onlCodeInput" maxlength="6" placeholder="KODU GİR">
+          <button type="button" class="kbtn blue" id="onlJoin">Odaya Katıl</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Oda Lobisi -->
+    <div class="gg-body-pad gg-scroll hidden" id="onlLobby">
+      <div class="onl-msg hidden" id="onlLobbyMsg"></div>
+      <div class="onl-room-hd">
+        <div>
+          <div style="font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--m-muted);text-transform:uppercase">Oda Kodu</div>
+          <div class="onl-code-pill"><span id="onlRoomCode">-----</span><button type="button" class="onl-copy" id="onlCopy">Kopyala</button></div>
+        </div>
+        <div style="text-align:right;font-size:12px;font-weight:700;color:var(--m-muted)" id="onlRoomMeta">Hakem Sunucu Bağlı</div>
+      </div>
+      <div>
+        <div class="sec-lbl"><span>Oyun Modu</span><span id="onlModeNote">Herkes kendi adına yarışır</span></div>
+        <div class="seg-row" id="onlMode">
+          <button class="seg-btn on" data-otmode="ffa">Herkes Tek</button>
+          <button class="seg-btn" data-otmode="team">Takımlı 2v2</button>
+        </div>
+      </div>
+      <div>
+        <div class="sec-lbl"><span>Oyuncu Sayısı</span><span>Boş koltuklar bot ile dolar</span></div>
+        <div class="seg-row" id="onlCounts">
+          <button class="seg-btn" data-on="2">2 Oyuncu</button>
+          <button class="seg-btn" data-on="3">3 Oyuncu</button>
+          <button class="seg-btn on" data-on="4">4 Oyuncu</button>
+        </div>
+      </div>
+      <div>
+        <div class="sec-lbl"><span>Koltuklar</span><span id="onlSeatHint">Kendi isim, renk ve takımını seçebilirsin</span></div>
+        <div class="setup-players" id="onlSeats"></div>
+        <div class="team-bar hidden" id="onlTeamBar"></div>
+      </div>
+      <div class="setup-opts">
+        <div class="setup-card">
+          <div class="sec-lbl"><span>Bot Zorluğu</span></div>
+          <div class="seg-row" id="onlDiff">
+            <button class="seg-btn" data-odiff="easy">Kolay</button>
+            <button class="seg-btn on" data-odiff="normal">Normal</button>
+            <button class="seg-btn" data-odiff="hard">Zor</button>
+          </div>
+        </div>
+        <div class="setup-card">
+          <div class="sec-lbl"><span>Oyun Süresi</span></div>
+          <div class="seg-row" id="onlLen">
+            <button class="seg-btn on" data-olen="0">Klasik</button>
+            <button class="seg-btn" data-olen="15">15 Tur</button>
+            <button class="seg-btn" data-olen="25">25 Tur</button>
+            <button class="seg-btn" data-olen="40">40 Tur</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gg-foot" id="onlFootEntry">
+      <button class="kbtn cream sm" id="onlBackMenu">Ana Menü</button>
+    </div>
+    <div class="gg-foot hidden" id="onlFootLobby" style="justify-content:space-between">
+      <button class="kbtn cream sm" id="onlLeave">Odadan Ayrıl</button>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span id="onlGuestNote" style="font-size:12px;font-weight:700;color:var(--m-muted)" class="hidden">Kurucunun başlatması bekleniyor…</span>
+        <button class="kbtn" id="onlStart">Maçı Başlat</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NASIL OYNANIR -->
+<div id="howto" class="gg-ov" role="dialog" aria-modal="true" aria-label="Nasıl Oynanır">
+  <div class="gg-modal compact">
+    <div class="gg-head">
+      <div class="gg-title">
+        <div class="gg-title-ic">📖</div>
+        <h2>NASIL OYNANIR</h2>
+        <span class="gg-sub">Kısa Kurallar ve Kısayollar</span>
+      </div>
+      <div class="gg-head-r"><button class="gg-close" id="howtoClose">✕ <kbd>ESC</kbd></button></div>
+    </div>
+    <div class="gg-body-pad gg-scroll">
+      <div class="howto-grid">
+        <div class="howto-card">
+          <h3>🏆 Kazanma Koşulları</h3>
+          <ul>
+            <li><b>İflas Zaferi:</b> Tüm rakipler iflas ettiğinde son kalan kazanır.</li>
+            <li><b>Hat Zaferi:</b> Tahtanın bir kenarındaki tüm mülkleri toplamak.</li>
+            <li><b>Turizm Zaferi:</b> 4 tatil yerinin tamamını ele geçirmek.</li>
+            <li><b>Üçlü Tekel:</b> 3 farklı ülkedeki tüm şehirleri tamamlamak.</li>
+            <li><b>Tur Sınırı:</b> Seçili tur bittiğinde en yüksek toplam servet kazanır.</li>
+          </ul>
+        </div>
+        <div class="howto-card">
+          <h3>🎲 Tur Akışı ve Mülkler</h3>
+          <ul>
+            <li>Zar atıp ilerle; <b>çift zar</b> tekrar oynatır (3 kez üst üste çift → Kayıp Ada).</li>
+            <li>Boş şehre inince satın al; kendi şehrine inince tek gelişte <b>en fazla 4 ev</b> kur. <b>Otel</b>, 4 ev tamamlandıktan sonraki gelişte açılır.</li>
+            <li>Ülkenin tüm şehirlerini toplarsan <b>Tekel (2× kira)</b> ve anıt kazanırsın.</li>
+            <li>Rakip şehre inince kira ödersin; otel değilse <b>2 katına devralabilirsin</b>.</li>
+          </ul>
+        </div>
+        <div class="howto-card">
+          <h3>🗺️ Özel Kareler</h3>
+          <ul>
+            <li><b>Başlangıç:</b> Her geçişte +300 ₺ tur maaşı alırsın.</li>
+            <li><b>Kayıp Ada:</b> 3 tur bekler; çift zar atarak ya da 100 ₺ kefaletle çıkarsın.</li>
+            <li><b>Dünya Festivali:</b> Seçtiğin mülkünün kirasını 2× artırırsın (en fazla 8×).</li>
+            <li><b>Havalimanı:</b> Sonraki tur istediğin şehre ücretsiz uçarsın.</li>
+            <li><b>Şans &amp; Vergi:</b> Sürpriz kartlar veya %10 varlık vergisi (en az 80 ₺).</li>
+          </ul>
+        </div>
+        <div class="howto-card">
+          <h3>💼 Borç, Takım 2v2 ve Yatırımcılar</h3>
+          <ul>
+            <li>Nakit yetmezse mülklerini <b>yatırımın yarısına satarak</b> borç ödersin.</li>
+            <li><b>Takımlı 2v2:</b> Kasalar ayrıdır; ortağın yerine kira, buyout ve geliştirme yoktur. Ülke tekeli, anıt ve anlık zaferler takımca sayılır; iflas eden ortağın mülkleri boşa çıkar.</li>
+            <li>Kenardaki sevimli <b>yatırımcılara tıklayıp</b> rakipleri rahatsız edebilirsin (takım arkadaşına saldırmazlar).</li>
+            <li>Oyun her tur başında otomatik kaydedilir; Ana Menüden devam edebilirsin.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="howto-card">
+        <h3>⌨️ Klavye Kısayolları</h3>
+        <div class="kbd-grid">
+          <div class="kbd-item"><span>Zar At</span><kbd>SPACE</kbd></div>
+          <div class="kbd-item"><span>Portföy</span><kbd>P</kbd></div>
+          <div class="kbd-item"><span>Defter (Grafik)</span><kbd>D</kbd></div>
+          <div class="kbd-item"><span>Aksiyon Kamerası</span><kbd>A</kbd></div>
+          <div class="kbd-item"><span>Kamera Açısı</span><kbd>C</kbd></div>
+          <div class="kbd-item"><span>Duraklat / Kapat</span><kbd>ESC</kbd></div>
+        </div>
+      </div>
+    </div>
+    <div class="gg-foot"><button class="kbtn" id="howtoOk">Anladım</button></div>
+  </div>
+</div>
+
+<!-- AYARLAR -->
+<div id="settings" class="gg-ov" role="dialog" aria-modal="true" aria-label="Ayarlar">
+  <div class="gg-modal narrow">
+    <div class="gg-head">
+      <div class="gg-title">
+        <div class="gg-title-ic">⚙</div>
+        <h2>AYARLAR</h2>
+        <span class="gg-sub">Tercihler otomatik kaydedilir</span>
+      </div>
+      <div class="gg-head-r"><button class="gg-close" id="setClose">✕ <kbd>ESC</kbd></button></div>
+    </div>
+    <div class="gg-body-pad gg-scroll">
+      <div class="set-row">
+        <div class="set-info"><b>Ses Efektleri</b><span>Zar, piyon, para ve olay sesleri</span></div>
+        <div class="set-ctrl"><input type="range" id="setSfx" class="set-range" min="0" max="100" step="5"><span class="set-val" id="setSfxVal">80%</span></div>
+      </div>
+      <div class="set-row">
+        <div class="set-info"><b>Müzik Seviyesi</b><span>Arka plan masa oyunu müziği</span></div>
+        <div class="set-ctrl"><input type="range" id="setBgm" class="set-range" min="0" max="100" step="5"><span class="set-val" id="setBgmVal">70%</span></div>
+      </div>
+      <div class="set-row" style="flex-direction:column;align-items:stretch;gap:8px">
+        <div class="set-info"><b>Oyun Hızı</b><span>Zar, piyon hareketi ve animasyon temposu</span></div>
+        <div class="seg-row" id="setSpeed">
+          <button class="seg-btn" data-spd="1">1×</button>
+          <button class="seg-btn" data-spd="1.5">1.5×</button>
+          <button class="seg-btn" data-spd="2">2×</button>
+          <button class="seg-btn" data-spd="3">3×</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-info"><b>Aksiyon Kamerası</b><span>Dinamik yakın plan çekimler ve efektler</span></div>
+        <div class="set-ctrl"><button class="tog-btn" id="setAct">Kapalı</button></div>
+      </div>
+      <div class="set-row">
+        <div class="set-info"><b>Poz Kamerası</b><span>Satın alma ve devralma zafer pozları</span></div>
+        <div class="set-ctrl"><button class="tog-btn on" id="setPose">Açık</button></div>
+      </div>
+      <div class="set-row">
+        <div class="set-info"><b>Yatırımcılar</b><span>Kenardaki taraftar karakterler ve tepkiler</span></div>
+        <div class="set-ctrl"><button class="tog-btn on" id="setInv">Açık</button></div>
+      </div>
+    </div>
+    <div class="gg-foot"><button class="kbtn" id="setDone">Tamam</button></div>
+  </div>
+</div>
+
+<!-- DURAKLATMA MENUSU -->
+<div id="pause" class="gg-ov" role="dialog" aria-modal="true" aria-label="Duraklatma Menüsü">
+  <div class="gg-modal pause-box">
+    <div class="gg-head">
+      <div class="gg-title">
+        <div class="gg-title-ic">⏸</div>
+        <h2>DURAKLATILDI</h2>
+      </div>
+      <div class="gg-head-r"><button class="gg-close" id="pauseClose">✕ <kbd>ESC</kbd></button></div>
+    </div>
+    <div class="gg-body-pad">
+      <div class="pause-info" id="pauseInfo">Tur 1</div>
+      <div class="menu-btns">
+        <button class="kbtn teal" id="pResume">Devam Et</button>
+        <button class="kbtn mustard" id="pSettings">Ayarlar</button>
+        <button class="kbtn cream" id="pRestart">Yeniden Başlat</button>
+        <button class="kbtn" id="pMainMenu">Ana Menü</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ILK OYUN OGRETICISI -->
+<div id="tut" role="dialog" aria-label="İlk Oyun Öğreticisi">
+  <div class="tut-top">
+    <span class="tut-step" id="tutStep">İpucu 1/5</span>
+    <button type="button" class="tut-skip" id="tutSkip">Atla</button>
+  </div>
+  <h4 id="tutTitle">Zar At</h4>
+  <p id="tutBody"></p>
+  <div class="tut-foot">
+    <div class="tut-dots" id="tutDots"></div>
+    <button type="button" class="tut-next" id="tutNext">İleri →</button>
+  </div>
+</div>
+
+<!-- OYUN SONU EKRANI -->
+<div id="win" role="dialog" aria-modal="true" aria-label="Oyun Sonu">
+  <div class="win-card">
+    <div class="win-head">
+      <svg width="60" height="60" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="flex:none;filter:drop-shadow(3px 3px 0 #2b1d14)">
+        <path d="M18 14H46V26C46 34 40 40 32 40C24 40 18 34 18 26V14Z" fill="#eab43a" stroke="#2b1d14" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M18 18H10C10 26 13 30 18 30" stroke="#2b1d14" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M46 18H54C54 26 51 30 46 30" stroke="#2b1d14" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="28" y="40" width="8" height="9" fill="#d6a02c" stroke="#2b1d14" stroke-width="3"/>
+        <rect x="19" y="49" width="26" height="8" rx="3" fill="#d6452a" stroke="#2b1d14" stroke-width="3.2"/>
+        <path d="M32 19L34.2 23.6L39.2 24.3L35.6 27.8L36.5 32.8L32 30.4L27.5 32.8L28.4 27.8L24.8 24.3L29.8 23.6L32 19Z" fill="#fff4d2" stroke="#2b1d14" stroke-width="1.8" stroke-linejoin="round"/>
+      </svg>
+      <div class="win-head-txt">
+        <span class="win-pill" id="wintype">Zafer</span>
+        <h1 id="winname"></h1>
+        <p id="winwhy"></p>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="win-sec">
+        <div class="win-sec-hd">Final Sıralaması</div>
+        <div class="win-ranks" id="winRanks"></div>
+      </div>
+      <div class="win-sec">
+        <div class="win-sec-hd">Servet Grafiği</div>
+        <svg class="win-chart" id="winChart" aria-label="Final servet grafiği"></svg>
+      </div>
+    </div>
+    <div class="win-foot">
+      <button class="kbtn teal hidden" id="winLobby">Lobiye Dön</button>
+      <button class="kbtn" id="winReplay">Tekrar Oyna</button>
+      <button class="kbtn cream" id="winMenu">Ana Menü</button>
+    </div>
+  </div>
+</div>
+<div class="tag">Terravia · Web sürümü · Three.js</div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module" src="./game.js?v=51"></script>
+</body>
+</html>

@@ -48,6 +48,14 @@ html,body{height:100%;overflow:hidden;background:#d9c29a;color:var(--text);font-
 .tb-col .tb-v{font-family:var(--display);font-size:13.5px;font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums}
 .tb-col .tb-s{font-size:10px;color:var(--muted);font-weight:600}
 .pl.team-A{border-left:6px solid #d6452a}.pl.team-B{border-left:6px solid #2463a8}
+.pl-cards{grid-column:1/4;display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1.5px dashed rgba(43,29,20,.22)}
+.hcard{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;font:700 10.5px var(--ui);color:var(--ink);background:#fffaf0;border:2px solid var(--ink);box-shadow:1.5px 1.5px 0 var(--ink);cursor:default;line-height:1.15;transition:transform .1s,box-shadow .1s,background .1s}
+.hcard .hc-ic{font-size:12px;line-height:1}
+.hcard.reactive{background:#efe5ca;border-style:dashed}
+.hcard.usable{background:#ffe58f;border-color:#9a3412;box-shadow:2px 2px 0 #9a3412,0 0 0 2px rgba(234,180,58,.6);cursor:pointer}
+.hcard.usable:hover{background:#ffd54f;transform:translateY(-1px)}
+.hcard.usable:active{transform:translate(1px,1px);box-shadow:0 0 0 #9a3412}
+.hcard-cnt{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:5px;font:700 10px var(--ui);background:#ede0be;color:var(--ink);border:1.5px solid var(--ink)}
 
 #side{position:fixed;right:20px;top:18px;width:300px;display:flex;flex-direction:column;gap:10px}
 .tools{display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#f6edd6}
@@ -163,6 +171,8 @@ kbd{font:600 11px var(--ui);padding:2px 6px;border-radius:3px;background:var(--i
 #pickHint p,#flightBar p{font-size:12.5px;color:var(--muted);margin-top:3px;font-weight:600}
 #flightBar .fb-row{display:flex;align-items:center;justify-content:center;gap:10px}
 #flightBar .fb-tm{font:800 12px var(--ui);padding:2px 8px;border-radius:99px;background:#eab43a;color:#2b1d14;border:1.5px solid #2b1d14;font-variant-numeric:tabular-nums}
+#flightBar .fb-skip{margin-top:8px;padding:5px 14px;font:700 12.5px var(--ui);color:var(--ink);background:#fff4d2;border:2px solid var(--ink);border-radius:6px;box-shadow:2px 2px 0 var(--ink);cursor:pointer}
+#flightBar .fb-skip:hover{background:#eab43a}
 .pos{color:var(--good)}.neg{color:var(--bad)}
 .float{position:fixed;z-index:7;font-family:var(--display);font-weight:400;font-size:22px;pointer-events:none;text-shadow:2px 2px 0 #fff4d2;animation:fl 1.5s ease-out forwards}
 @keyframes fl{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-70px);opacity:0}}
@@ -895,19 +905,20 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
           <h3>🎲 Tur Akışı ve Mülkler</h3>
           <ul>
             <li>Zar atıp ilerle; <b>çift zar</b> tekrar oynatır (3 kez üst üste çift → Kayıp Ada).</li>
-            <li>Boş şehre inince satın al; arsayı aldıktan hemen sonra (ya da tekrar inince) <b>0–4 ev</b> dikebilir veya boş bırakabilirsin. <b>Otel</b>, 4 ev tamamlandıktan sonraki gelişte açılır.</li>
-            <li>Ülkenin tüm şehirlerini toplarsan <b>Tekel</b> (boş arsa 2× kira) ve özel anıt kazanırsın.</li>
-            <li>Rakip şehre inince kira ödersin; otel değilse <b>2 katına devralabilirsin</b>.</li>
+            <li><b>İlk Tur Kuralı:</b> Başlangıçtan ilk kez geçene kadar her şehre en fazla <b>1 ev</b> dikebilirsin. Sonraki turlarda <b>0–4 ev</b>, 4 ev tamamlandıktan sonraki gelişte <b>Otel</b> açılır.</li>
+            <li>Her ev dikildiğinde şehir kirası eşit ve dengeli adımlarla artar. Ülkenin tüm şehirlerini toplarsan <b>Tekel</b> (boş arsa 2× kira) ve özel anıt kazanırsın.</li>
+            <li>Rakip şehre inince kira ödersin; otel değilse <b>yatırımın 1,5 katına devralabilirsin</b>. <b>Tatil yerleri devralınamaz!</b></li>
           </ul>
         </div>
         <div class="howto-card">
-          <h3>🗺️ Özel Kareler</h3>
+          <h3>🗺️ Özel Kareler ve Kartlar</h3>
           <ul>
-            <li><b>Başlangıç:</b> Her geçişte +200 ₺ tur maaşı alırsın.</li>
-            <li><b>Kayıp Ada:</b> 3 tur bekler; çift zar atarak ya da 100 ₺ kefaletle çıkarsın.</li>
+            <li><b>Başlangıç:</b> Her geçişte/inişte <b>+200K ₺</b> maaş ve turda 1 kez kendi şehirlerinden birine normal ücretle <b>+1 ev/otel inşa hakkı</b> kazanırsın.</li>
+            <li><b>Kayıp Ada:</b> 3 tur bekler; çift zar atarak, <b>100K ₺</b> kefaletle ya da <b>Ada Çıkış Kartı</b> ile çıkarsın.</li>
             <li><b>Dünya Festivali:</b> Seçtiğin mülkünün kirasını 2× artırırsın (en fazla 8×).</li>
-            <li><b>Havalimanı:</b> Sonraki tur tahtadan seçeceğin boş kareye, geliştirebileceğin şehrine veya Başlangıç'a uçarsın (Başlangıç'tan geçersen +200 ₺).</li>
-            <li><b>Şans &amp; Vergi:</b> Sürpriz kartlar veya sabit 150 ₺ vergi.</li>
+            <li><b>Havalimanı:</b> Sonraki tur tahtadan seçeceğin boş kareye, geliştirebileceğin şehrine veya Başlangıç'a uçarsın (Başlangıç'tan geçersen +200K ₺ + inşa hakkı).</li>
+            <li><b>Şans Kartları:</b> Anlık etkiler ve <b>elde saklanabilen kartlar</b> (en fazla 3 kart: Kira Kalkanı, Vergi Muafiyeti, Ada Çıkışı, Kira 2×, Bedava 1 Ev, Serbest Uçuş).</li>
+            <li><b>Vergi Dairesi:</b> Nakit + mülk toplam servetinin <b>%10'u</b> kadar varlık vergisi ödersin.</li>
           </ul>
         </div>
         <div class="howto-card">
@@ -1066,6 +1077,6 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
-<script type="module" src="./game.js?v=56"></script>
+<script type="module" src="./game.js?v=57"></script>
 </body>
 </html>

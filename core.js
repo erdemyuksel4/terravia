@@ -1,5 +1,5 @@
 // Terravia cekirdek oyun kurallari — DOM/Three'den tamamen bagimsiz (tarayici + Node/Cloudflare hakem sunucu).
-// 32 kare (4 kose + kenar basina 7); 1500 TL baslangic; 0 arsa, 1-4 ev, 5 otel (otel yalniz sonraki geliste).
+// 32 kare (4 kose + kenar basina 7); 1.500K TL baslangic; 0 arsa, 1-4 ev, 5 otel (ilk turda en fazla 1 ev).
 export const GROUPS = {
   China:{c:'#c8372d',n:'Çin',line:0, model:'house_asian_classic'},
   Japan:{c:'#e879a8',n:'Japonya',line:0, model:'house_modern_asia'},
@@ -11,60 +11,73 @@ export const GROUPS = {
   USA:{c:'#4a9fd8',n:'ABD',line:3, model:'house_american_west'},
   Tourism:{c:'#f2772e',n:'Tatil Yeri'},
 };
-export const MAX_HOUSES=4, HOTEL_LEVEL=5;
+export const MAX_HOUSES=4, HOTEL_LEVEL=5, MAX_HAND_CARDS=3;
 export const LEVEL_NAMES=['Boş arsa','1 Ev','2 Ev','3 Ev','4 Ev','Otel / Simge Yapı'];
-export const RESORT_RENTS=[25,50,100,200];
-export const RENT_MULT=0.55;
-export const TOTAL_TILES=32, LINE=8, ISLAND=8, FESTIVAL=16, AIRPORT=24, TOURISM_WIN=4, START_BONUS=200, START_CASH=1500, TAX_FIXED=150, BUYOUT_MULT=2;
+export const RESORT_RENTS=[60,120,240,480];
+export const RENT_MULT=1;
+export const TOTAL_TILES=32, LINE=8, ISLAND=8, FESTIVAL=16, AIRPORT=24, TOURISM_WIN=4, START_BONUS=200, START_CASH=1500, TAX_RATE=0.10, BAIL_COST=100, BUYOUT_MULT=1.5;
+export const formatK=n=>Math.round(n).toLocaleString('tr-TR')+'K ₺';
 
-const C=(name,group,land,house,rents)=>({name,type:'City',group,land,house,lm:house,rent:rents[0],rents});
-const S=(name)=>({name,type:'SpecialCity',group:'Tourism',land:200,house:0,lm:0,rent:RESORT_RENTS[0],rents:RESORT_RENTS});
-const T=(name,type)=>({name,type,group:null,land:0,house:0,lm:0,rent:0,rents:null});
+const C=(name,group,land,house,baseRent,rentStep)=>{
+  const rents=[0,1,2,3,4,5].map(l=>baseRent+l*rentStep);
+  return {name,type:'City',group,land,house,lm:house,baseRent,rentStep,rent:rents[0],rents};
+};
+const S=(name)=>({name,type:'SpecialCity',group:'Tourism',land:200,house:0,lm:0,baseRent:RESORT_RENTS[0],rentStep:0,rent:RESORT_RENTS[0],rents:RESORT_RENTS});
+const T=(name,type)=>({name,type,group:null,land:0,house:0,lm:0,baseRent:0,rentStep:0,rent:0,rents:null});
 export const TILE_DEFS=[
-  // Kenar 0 (0..7): Baslangic -> Kayip Ada (ev/otel = 50)
+  // Kenar 0 (0..7): Baslangic -> Kayip Ada (ev/otel = 100K)
   T('Başlangıç','Start'),
-  C("Xi'an",'China',60,50,[2,10,30,90,160,250]),
-  C('Şanghay','China',60,50,[4,20,60,180,320,450]),
-  C('Pekin','China',80,50,[5,25,75,220,360,500]),
+  C("Xi'an",'China',60,100,15,35),
+  C('Şanghay','China',60,100,15,40),
+  C('Pekin','China',80,100,20,45),
   S('Bali'),T('Şans Kartı','Chance'),
-  C('Kyoto','Japan',100,50,[6,30,90,270,400,550]),
-  C('Tokyo','Japan',120,50,[8,40,100,300,450,600]),
-  // Kenar 1 (8..15): Kayip Ada -> Dunya Festivali (ev/otel = 100)
+  C('Kyoto','Japan',100,100,25,50),
+  C('Tokyo','Japan',120,100,30,55),
+  // Kenar 1 (8..15): Kayip Ada -> Dunya Festivali (ev/otel = 150K)
   T('Kayıp Ada','IslandPrison'),
-  C('Luksor','Egypt',140,100,[10,50,150,450,625,750]),
-  C('Gize','Egypt',160,100,[12,60,180,500,700,900]),
+  C('Luksor','Egypt',140,150,35,65),
+  C('Gize','Egypt',160,150,40,70),
   S('Santorini'),T('Şans Kartı','Chance'),
-  C('Pisa','Italy',180,100,[14,70,200,550,750,950]),
-  C('Venedik','Italy',180,100,[14,70,200,550,750,950]),
-  C('Roma','Italy',200,100,[16,80,220,600,800,1000]),
-  // Kenar 2 (16..23): Dunya Festivali -> Havalimani (ev/otel = 150)
+  C('Pisa','Italy',180,150,45,75),
+  C('Venedik','Italy',180,150,45,75),
+  C('Roma','Italy',200,150,50,85),
+  // Kenar 2 (16..23): Dunya Festivali -> Havalimani (ev/otel = 200K)
   T('Dünya Festivali','WorldChampionship'),
-  C('Mont Saint-Michel','France',220,150,[18,90,250,700,875,1050]),
-  C('Paris','France',240,150,[20,100,300,750,925,1100]),
+  C('Mont Saint-Michel','France',220,200,55,95),
+  C('Paris','France',240,200,60,105),
   S('Antalya'),T('Şans Kartı','Chance'),
-  C('Efes','Turkey',260,150,[22,110,330,800,975,1150]),
-  C('Kapadokya','Turkey',260,150,[22,110,330,800,975,1150]),
-  C('İstanbul','Turkey',280,150,[24,120,360,850,1025,1200]),
-  // Kenar 3 (24..31): Havalimani -> Baslangic (ev/otel = 200)
+  C('Efes','Turkey',260,200,65,115),
+  C('Kapadokya','Turkey',260,200,65,115),
+  C('İstanbul','Turkey',280,200,70,125),
+  // Kenar 3 (24..31): Havalimani -> Baslangic (ev/otel = 250K)
   T('Havalimanı','Airport'),
-  C('Salisbury','England',300,200,[26,130,390,900,1100,1275]),
-  C('Londra','England',320,200,[28,150,450,1000,1200,1400]),
+  C('Salisbury','England',300,250,80,140),
+  C('Londra','England',320,250,85,150),
   S('Maldivler'),T('Şans Kartı','Chance'),
-  C('San Francisco','USA',350,200,[35,175,500,1100,1300,1500]),
-  C('New York','USA',400,200,[50,200,600,1400,1700,2000]),
+  C('San Francisco','USA',350,250,95,165),
+  C('New York','USA',400,250,110,185),
   T('Vergi Dairesi','TaxOffice'),
 ];
 
 export const CHANCE_CARDS=[
-  {id:1,title:'Piyango İkramiyesi',desc:'Şans oyunundan 100 ₺ kazandın!',act:'reward',value:100},
-  {id:2,title:'Borsa Rallisi',desc:'Hisselerin değer kazandı, 150 ₺ kâr payı aldın!',act:'reward',value:150},
-  {id:3,title:'Trafik Cezası',desc:'Hız sınırını aştın, 50 ₺ ceza öde.',act:'penalty',value:50},
-  {id:4,title:'Lüks Restoran Faturası',desc:'Arkadaşlarına ziyafet çektin, 75 ₺ öde.',act:'penalty',value:75},
-  {id:5,title:'VIP Uçuş Bileti',desc:'Doğrudan Havalimanına (Kare 24) gidiyorsun!',act:'airport'},
-  {id:6,title:'Tura Baştan Başla',desc:'Başlangıç noktasına git ve 200 ₺ tur maaşını al!',act:'start'},
-  {id:7,title:'Zorunlu Tatil',desc:'Yoruldun! Kayıp Adaya 3 tur dinlenmeye gidiyorsun.',act:'island'},
-  {id:8,title:'Belediye İmar Hibesi',desc:'Sahip olduğun en ucuz şehre 1 ücretsiz ev dikildi (en fazla 4 ev)!',act:'upgrade'},
+  // ANLIK KARTLAR (zorunlu, aninda uygulanir)
+  {id:1,holdable:false,title:'Piyango İkramiyesi',desc:'Şans oyunundan 100K ₺ kazandın!',act:'reward',value:100},
+  {id:2,holdable:false,title:'Borsa Rallisi',desc:'Hisselerin değer kazandı, 150K ₺ kâr payı aldın!',act:'reward',value:150},
+  {id:3,holdable:false,title:'Trafik Cezası',desc:'Hız sınırını aştın, 50K ₺ ceza öde.',act:'penalty',value:50},
+  {id:4,holdable:false,title:'Lüks Restoran Faturası',desc:'Arkadaşlarına ziyafet çektin, 75K ₺ öde.',act:'penalty',value:75},
+  {id:5,holdable:false,title:'Emlak Bakım Masrafı',desc:'Her ev için 25K ₺, her otel için 60K ₺ bakım masrafı öde.',act:'maintenance',perHouse:25,perHotel:60},
+  {id:6,holdable:false,title:'Tura Baştan Başla',desc:'Başlangıç noktasına git, 200K ₺ tur maaşı ve inşa hakkı al!',act:'start'},
+  {id:7,holdable:false,title:'Zorunlu Tatil',desc:'Yoruldun! Kayıp Adaya 3 tur dinlenmeye gidiyorsun.',act:'island'},
+  {id:8,holdable:false,title:'VIP Uçuş Bileti',desc:'Doğrudan Havalimanına (Kare 24) gidiyorsun!',act:'airport'},
+  // SAKLANABİLİR KARTLAR (elde tutulur, en fazla 3 kart)
+  {id:9,holdable:true,key:'rent_shield',trigger:'reactive',icon:'🛡️',title:'Kira Muafiyeti',shortTitle:'Kira Kalkanı',desc:'Rakip mülküne bastığında kirayı ödemeden geç (tek kullanımlık).'},
+  {id:10,holdable:true,key:'island_escape',trigger:'reactive',icon:'⛵',title:'Ada Çıkış Kartı',shortTitle:'Ada Çıkışı',desc:'Kayıp Adadan kefalet ödemeden hemen çık (tek kullanımlık).'},
+  {id:11,holdable:true,key:'tax_waiver',trigger:'reactive',icon:'🧾',title:'Vergi Muafiyeti',shortTitle:'Vergi Muaf',desc:'Vergi Dairesinde %10 servet vergisinden tamamen muaf ol (tek kullanımlık).'},
+  {id:12,holdable:true,key:'rent_double',trigger:'proactive',icon:'⚡',title:'Kira 2× Kartı',shortTitle:'Kira 2×',desc:'Kendi turunda seçtiğin mülkünün bir sonraki rakip kirasını 2 katına çıkar!'},
+  {id:13,holdable:true,key:'free_house',trigger:'proactive',icon:'🏠',title:'Bedava 1 Ev',shortTitle:'Bedava Ev',desc:'Kendi turunda uygun bir şehrine ücretsiz +1 ev (veya otel) dik!'},
+  {id:14,holdable:true,key:'free_flight',trigger:'proactive',icon:'✈️',title:'Serbest Uçuş Kartı',shortTitle:'Serbest Uçuş',desc:'Zar atmak yerine dilediğin uygun kareye doğrudan uç!'},
 ];
+export const HOLDABLE_CARD_MAP=Object.fromEntries(CHANCE_CARDS.filter(c=>c.holdable).map(c=>[c.key,c]));
 
 export const TEAMS={
   A:{id:'A',name:'A Takımı',short:'A',color:'#d6452a'},
@@ -91,7 +104,7 @@ export function orderTeamPlayers(players){
 }
 
 export class Board{
-  constructor(){this.tiles=TILE_DEFS.map((d,i)=>({...d,index:i,owner:null,level:0,festival:1}));this.teamMode=false;this.teams=null}
+  constructor(){this.tiles=TILE_DEFS.map((d,i)=>({...d,index:i,owner:null,level:0,festival:1,bonusMult:1}));this.teamMode=false;this.teams=null}
   setTeams(players){
     if(players&&players.some(p=>p.team==='A'||p.team==='B')){
       this.teamMode=true;
@@ -106,8 +119,13 @@ export class Board{
 }
 export const purchasable=t=>t.type==='City'||t.type==='SpecialCity';
 export const isLandmark=t=>t.level===HOTEL_LEVEL;
-// Otel (5) yalnizca bu kareye gelindiginde zaten 4 ev varsa yapilabilir; ayni ziyarette 4 ev + otel yok
-export const maxBuildLevel=t=>(t.group==='Tourism'||t.level>=HOTEL_LEVEL)?t.level:(t.level===MAX_HOUSES?HOTEL_LEVEL:MAX_HOUSES);
+// Otel (5) yalnizca bu kareye gelindiginde zaten 4 ev varsa yapilabilir; ilk tur (laps < 1) en fazla 1 ev.
+export function maxBuildLevel(t,p=null){
+  if(!t||t.type!=='City'||t.level>=HOTEL_LEVEL)return t?t.level:0;
+  const baseMax=t.level===MAX_HOUSES?HOTEL_LEVEL:MAX_HOUSES;
+  if(p&&(p.laps||0)<1)return Math.max(t.level,Math.min(baseMax,1));
+  return baseMax;
+}
 export function invested(t){
   if(t.owner===null)return 0;
   let v=t.land+Math.min(MAX_HOUSES,t.level)*t.house;
@@ -117,6 +135,13 @@ export function invested(t){
 export const sellValue=t=>Math.round(invested(t)*0.5);
 export const netWorth=(board,p)=>p.cash+board.tiles.filter(t=>t.owner===p.id).reduce((s,t)=>s+invested(t),0);
 export const teamNetWorth=(board,players,team)=>players.filter(p=>p.team===team).reduce((s,p)=>s+netWorth(board,p),0);
+export function calcTax(board,p){
+  const cash=Math.max(0,Math.round(p?.cash||0));
+  const propVal=board.tiles.filter(t=>t.owner===p?.id).reduce((s,t)=>s+invested(t),0);
+  const wealth=cash+propVal;
+  const tax=Math.round(wealth*TAX_RATE);
+  return {tax,cash,propVal,wealth};
+}
 
 /* ---- Turkce ek uyumu ---- */
 const trSonUnlu=ad=>(String(ad||'').toLocaleLowerCase('tr').match(/[aeıioöuü]/g)||['e']).pop();
@@ -146,27 +171,49 @@ export function rentAtLevel(t,lv,mono=false,festival=1){
 }
 export function calcRent(board,t){
   if(t.owner===null)return 0;
+  const bonus=(t.bonusMult&&t.bonusMult>1)?t.bonusMult:1;
   if(t.group==='Tourism'){
     const k=ownerKey(board,t.owner);
     const n=board.byGroup('Tourism').filter(x=>x.owner!==null&&ownerKey(board,x.owner)===k).length;
-    return rentAtLevel(t,n,false,t.festival);
+    return rentAtLevel(t,n,false,t.festival*bonus);
   }
-  return rentAtLevel(t,t.level,isMonopoly(board,t.group),t.festival);
+  return rentAtLevel(t,t.level,isMonopoly(board,t.group),t.festival*bonus);
 }
 export const flightPassesStart=idx=>idx>=0&&idx<AIRPORT;
-export function flightOptions(board,p){
+export const flightPassesStartFrom=(fromPos,toIdx)=>fromPos>0&&(toIdx===0||(toIdx>0&&toIdx<fromPos));
+export function flightOptions(board,p,fromPos=AIRPORT){
   return board.tiles.filter(t=>
-    t.type==='Start'
+    (t.type==='Start'&&fromPos>0)
     ||(purchasable(t)&&t.owner===null)
-    ||(t.type==='City'&&t.owner===p.id&&t.level<HOTEL_LEVEL)
+    ||(t.type==='City'&&t.owner===p.id&&t.level<maxBuildLevel(t,p))
+  );
+}
+export function eligibleStartBuildCities(board,p){
+  if(!p||p.bankrupt)return [];
+  return board.tiles.filter(t=>
+    t.type==='City'&&t.owner===p.id&&!isLandmark(t)&&
+    t.level<maxBuildLevel(t,p)&&p.cash>=upgradeCost(t,t.level+1)
+  );
+}
+export function eligibleFreeHouseCities(board,p){
+  if(!p||p.bankrupt)return [];
+  return board.tiles.filter(t=>
+    t.type==='City'&&t.owner===p.id&&!isLandmark(t)&&t.level<maxBuildLevel(t,p)
+  );
+}
+export function eligibleRentDoubleCities(board,p){
+  if(!p||p.bankrupt)return [];
+  return board.tiles.filter(t=>
+    purchasable(t)&&t.owner===p.id&&((t.bonusMult||1)<2)
   );
 }
 export const buyoutCost=t=>Math.round(invested(t)*BUYOUT_MULT);
-export const canBuyout=(t,buyer,cash,board=null)=>t.owner!==null&&t.owner!==buyer&&!(board&&sameSide(board,t.owner,buyer))&&!isLandmark(t)&&cash>=buyoutCost(t);
+// Tatil yerleri (SpecialCity) devralinamaz!
+export const canBuyout=(t,buyer,cash,board=null)=>!!t&&t.type==='City'&&t.owner!==null&&t.owner!==buyer&&!(board&&sameSide(board,t.owner,buyer))&&!isLandmark(t)&&cash>=buyoutCost(t);
 export function upgradeCost(t,target){let c=0;for(let l=t.level+1;l<=target;l++)c+=(l===HOTEL_LEVEL)?t.lm:t.house;return c}
 
 /* ---- Bot (BotStrategy.cs + zorluk seviyeleri: easy | normal | hard) ---- */
-const RESERVE=120;
+const RESERVE=140;
 function groupCounts(board,g,pid){
   const ts=board.byGroup(g);
   const myKey=ownerKey(board,pid);
@@ -210,10 +257,10 @@ export const Bot={
     const allyCnt=g.filter(x=>x.owner!==null&&sameSide(board,x.owner,p.id)).length;
     const ownerCnt=g.filter(x=>x.owner!==null&&sameSide(board,x.owner,t.owner)).length;
     if(diff==='hard'){
-      const completesMine=allyCnt===g.length-1||(t.group==='Tourism'&&allyCnt>=TOURISM_WIN-1);
-      const breaksMono=ownerCnt===g.length||(t.group==='Tourism'&&ownerCnt>=TOURISM_WIN-1);
-      if((completesMine||breaksMono)&&p.cash-cost>=60)return true;
-      if(p.cash-cost<160)return false;
+      const completesMine=allyCnt===g.length-1;
+      const breaksMono=ownerCnt===g.length;
+      if((completesMine||breaksMono)&&p.cash-cost>=80)return true;
+      if(p.cash-cost<180)return false;
       return ownerCnt>=2||allyCnt>0;
     }
     if(p.cash-cost<RESERVE)return false;
@@ -222,43 +269,61 @@ export const Bot={
   },
   buildLevel(t,p,board=null,diff='normal'){
     if(isLandmark(t))return HOTEL_LEVEL;
-    const maxLv=maxBuildLevel(t);
+    const maxLv=maxBuildLevel(t,p);
+    if(maxLv<=t.level)return t.level;
     if(diff==='easy'){
       if(t.level>=3)return t.level;
-      if(p.cash-t.house>=360&&Math.random()<0.55)return Math.min(maxLv,t.level+1);
+      if(p.cash-t.house>=340&&Math.random()<0.55)return Math.min(maxLv,t.level+1);
       return t.level;
     }
     if(diff==='hard'){
       const mono=board&&isMonopoly(board,t.group);
-      const res=mono?80:140;
+      const res=mono?100:160;
       let target=t.level;
       for(let l=t.level+1;l<=maxLv;l++){
         if(p.cash-upgradeCost(t,l)>=res)target=l;
       }
       return target;
     }
-    if(t.level===MAX_HOUSES&&p.cash-t.lm>=RESERVE)return HOTEL_LEVEL;
+    if(t.level===MAX_HOUSES&&maxLv===HOTEL_LEVEL&&p.cash-t.lm>=RESERVE)return HOTEL_LEVEL;
     let target=t.level;
     for(let l=t.level+1;l<=Math.min(maxLv,t.level+2);l++){
       if(p.cash-upgradeCost(t,l)>=RESERVE)target=l;
     }
     return target;
   },
+  pickStartBuild(board,p,eligible,diff='normal'){
+    if(!eligible||!eligible.length)return null;
+    const res=diff==='easy'?320:(diff==='hard'?100:150);
+    const affordable=eligible.filter(t=>p.cash-upgradeCost(t,t.level+1)>=res);
+    if(!affordable.length)return null;
+    if(diff==='easy'){
+      if(Math.random()>0.6)return null;
+      return affordable[Math.floor(Math.random()*affordable.length)].index;
+    }
+    const score=t=>{
+      let s=(t.rentStep||50)*2+(t.level===MAX_HOUSES?280:0);
+      if(isMonopoly(board,t.group))s+=180;
+      s+=t.land*0.3;
+      return s;
+    };
+    return [...affordable].sort((a,b)=>score(b)-score(a))[0].index;
+  },
   festivalTile(board,p,diff='normal'){
     const mine=board.tiles.filter(t=>t.owner===p.id&&purchasable(t));
     if(!mine.length)return null;
     if(diff==='easy')return mine[Math.floor(Math.random()*mine.length)];
     if(diff==='hard')return [...mine].sort((a,b)=>calcRent(board,b)-calcRent(board,a))[0];
-    return [...mine].sort((a,b)=>b.rent*(b.level+1)-a.rent*(a.level+1))[0]||null;
+    return [...mine].sort((a,b)=>calcRent(board,b)-calcRent(board,a))[0]||null;
   },
-  flightTile(board,p,opts,diff='normal'){
+  flightTile(board,p,opts,diff='normal',fromPos=AIRPORT){
     if(!opts.length)return 0;
     if(diff==='easy')return opts[Math.floor(Math.random()*opts.length)].index;
-    const effCash=t=>p.cash+(flightPassesStart(t.index)?START_BONUS:0);
+    const effCash=t=>p.cash+(flightPassesStartFrom(fromPos,t.index)?START_BONUS:0);
     if(diff==='hard'){
       const score=t=>{
         if(t.type==='Start')return p.cash<220?340:60;
-        let s=t.land+(flightPassesStart(t.index)?90:0);
+        let s=t.land+(flightPassesStartFrom(fromPos,t.index)?90:0);
         const cash=effCash(t);
         const gc=groupCounts(board,t.group,p.id);
         if(t.owner===null){
@@ -279,7 +344,7 @@ export const Bot={
     const normalScore=t=>{
       if(t.type==='Start')return p.cash<180?260:40;
       const cash=effCash(t);
-      const passBonus=flightPassesStart(t.index)?60:0;
+      const passBonus=flightPassesStartFrom(fromPos,t.index)?60:0;
       if(t.owner===null){
         const gc=groupCounts(board,t.group,p.id);
         return t.land+passBonus+(gc.ally===gc.total-1?600:gc.ally>0?180:0)-(cash<t.land?700:0);
@@ -292,11 +357,70 @@ export const Bot={
     return [...opts].sort((a,b)=>normalScore(b)-normalScore(a))[0].index;
   },
   shouldPayBail(board,p,diff='normal'){
-    if(p.cash<100)return false;
+    if(p.cash<BAIL_COST)return false;
     if(diff==='easy')return false;
     const freeLeft=board.tiles.filter(t=>purchasable(t)&&t.owner===null).length;
     if(diff==='hard')return freeLeft>=6&&p.cash>=260;
     return p.cash>320&&freeLeft>=4;
+  },
+  shouldUseIslandEscape(board,p,diff='normal'){
+    const freeLeft=board.tiles.filter(t=>purchasable(t)&&t.owner===null).length;
+    if(diff==='easy')return Math.random()<0.75;
+    return freeLeft>=2||p.cash<300||(p.cards&&p.cards.length>=MAX_HAND_CARDS);
+  },
+  shouldUseRentShield(board,p,t,rent,diff='normal'){
+    if(rent<=0)return false;
+    if(p.cash<rent)return true;
+    if(diff==='easy')return rent>=100||rent>=p.cash*0.35;
+    if(diff==='hard')return rent>=160||rent>=p.cash*0.28||p.cash-rent<160;
+    return rent>=130||rent>=p.cash*0.32;
+  },
+  shouldUseTaxWaiver(board,p,tax,diff='normal'){
+    if(tax<=0)return false;
+    if(p.cash<tax)return true;
+    if(diff==='easy')return tax>=120;
+    if(diff==='hard')return tax>=170||p.cash-tax<180;
+    return tax>=150||tax>=p.cash*0.3;
+  },
+  pickProactiveCard(board,p,diff='normal'){
+    if(!p.cards||!p.cards.length)return null;
+    const fh=p.cards.find(c=>c.key==='free_house');
+    if(fh){
+      const elig=eligibleFreeHouseCities(board,p);
+      if(elig.length){
+        const best=[...elig].sort((a,b)=>((b.level===MAX_HOUSES?400:0)+(b.rentStep||0)*3+b.land)-((a.level===MAX_HOUSES?400:0)+(a.rentStep||0)*3+a.land))[0];
+        return {cardUid:fh.uid,tileIndex:best.index};
+      }
+    }
+    const rd=p.cards.find(c=>c.key==='rent_double');
+    if(rd){
+      const elig=eligibleRentDoubleCities(board,p);
+      if(elig.length){
+        const best=[...elig].sort((a,b)=>calcRent(board,b)-calcRent(board,a))[0];
+        const r=calcRent(board,best);
+        if(r>=120||p.cards.length>=MAX_HAND_CARDS||(diff==='easy'&&r>=60)){
+          return {cardUid:rd.uid,tileIndex:best.index};
+        }
+      }
+    }
+    const ff=p.cards.find(c=>c.key==='free_flight');
+    if(ff){
+      const opts=flightOptions(board,p,p.pos);
+      if(opts.length){
+        const hasGreat=opts.some(t=>{
+          if(t.owner===null&&t.group){
+            const gc=groupCounts(board,t.group,p.id);
+            const eff=p.cash+(flightPassesStartFrom(p.pos,t.index)?START_BONUS:0);
+            return eff>=t.land&&(gc.ally===gc.total-1||gc.maxRival>=gc.total-1||(t.group==='Tourism'&&gc.ally>=TOURISM_WIN-2));
+          }
+          return t.owner===p.id&&t.level===MAX_HOUSES&&p.cash>=t.lm;
+        });
+        if(hasGreat||p.cards.length>=MAX_HAND_CARDS||(diff==='easy'&&Math.random()<0.4)){
+          return {cardUid:ff.uid,tileIndex:null};
+        }
+      }
+    }
+    return null;
   },
   pickSellTile(board,p,diff='normal'){
     const mine=board.tiles.filter(t=>t.owner===p.id&&purchasable(t));
@@ -381,19 +505,26 @@ export class Engine{
     this.teamMode=!!opts.teamMode;
     this.board=new Board();
     const list=this.teamMode?orderTeamPlayers(players):players;
-    this.players=list.map((p,i)=>({id:i+1,cash:START_CASH,pos:0,inIsland:false,islandTurns:0,ticket:false,bankrupt:false,isBot:false,...p,team:this.teamMode?p.team:null}));
+    this.players=list.map((p,i)=>({
+      id:i+1,cash:START_CASH,pos:0,inIsland:false,islandTurns:0,ticket:false,bankrupt:false,isBot:false,
+      laps:0,cards:[],_lastStartBuildTurn:-1,_pendingStartBuild:false,
+      ...p,team:this.teamMode?p.team:null
+    }));
     if(this.teamMode)this.board.setTeams(this.players);
     if(mode!=='classic')this.players.forEach(p=>{const pr=PROFESSIONS[p.id%PROFESSIONS.length];
       p.cashflow={profession:pr.name,salary:pr.salary,expenses:pr.expenses,passive:0};p.cash=pr.savings+Math.floor(START_CASH/2)});
     this.cur=0;this.turn=1;this.over=false;this.aborted=false;this.victory=null;this.consec=0;
+    this.cardUidSeq=1;
     this.deck=shuffle([...CHANCE_CARDS]);this.deckIdx=0;
     const d=()=>{};const a=async()=>{};
     this.h={log:d,changed:d,event:a,move:a,teleport:a,bankrupt:a,passedStart:a,
       rollDice:async()=>[rnd(6),rnd(6)],buy:async()=>true,upgrade:async(p,t)=>t.level,buyout:async()=>false,
       flight:async(p,opts)=>opts[0].index,
       festivalPick:async(p,owned)=>owned[0]||null,
-      islandChoice:async()=>false,
+      islandChoice:async()=>'roll',
       sellToCover:async()=>null,
+      startBuildPick:async()=>null,
+      useCardPrompt:async()=>false,
       ...hooks};
   }
   get player(){return this.players[this.cur]}
@@ -408,6 +539,17 @@ export class Engine{
   modify(p,amt){p.cash+=amt;if(p.cash<0){p.cash=0;p.bankrupt=true}}
   draw(){if(this.deckIdx>=this.deck.length){shuffle(this.deck);this.deckIdx=0}return this.deck[this.deckIdx++]}
 
+  removeCard(p,uid){
+    if(!p||!Array.isArray(p.cards))return null;
+    const i=p.cards.findIndex(c=>c.uid===uid);
+    if(i<0)return null;
+    return p.cards.splice(i,1)[0];
+  }
+  markPassedStart(p){
+    p.laps=(p.laps||0)+1;
+    if(p._lastStartBuildTurn!==this.turn)p._pendingStartBuild=true;
+  }
+
   exportState(){
     return {
       mode:this.mode,
@@ -417,14 +559,17 @@ export class Engine{
       cur:this.cur,
       turn:this.turn,
       consec:this.consec,
+      cardUidSeq:this.cardUidSeq,
       deck:this.deck.map(c=>c.id),
       deckIdx:this.deckIdx,
       players:this.players.map(p=>({
         id:p.id,name:p.name,color:p.color,tex:p.tex,isBot:p.isBot,origIsBot:p.origIsBot,team:p.team||null,
         cash:p.cash,pos:p.pos,inIsland:p.inIsland,islandTurns:p.islandTurns,
-        ticket:p.ticket,bankrupt:p.bankrupt,cashflow:p.cashflow||null,
+        ticket:p.ticket,bankrupt:p.bankrupt,laps:p.laps||0,
+        cards:(p.cards||[]).map(c=>({uid:c.uid,id:c.id,key:c.key,trigger:c.trigger,icon:c.icon,title:c.title,shortTitle:c.shortTitle,desc:c.desc})),
+        cashflow:p.cashflow||null,
       })),
-      tiles:this.board.tiles.map(t=>({owner:t.owner,level:t.level,festival:t.festival})),
+      tiles:this.board.tiles.map(t=>({owner:t.owner,level:t.level,festival:t.festival,bonusMult:t.bonusMult||1})),
     };
   }
   importState(s){
@@ -436,6 +581,7 @@ export class Engine{
     this.cur=Math.max(0,Math.min(this.players.length-1,s.cur||0));
     this.turn=Math.max(1,s.turn||1);
     this.consec=s.consec||0;
+    this.cardUidSeq=Math.max(1,Number(s.cardUidSeq)||1);
     this.over=false;this.victory=null;
     if(Array.isArray(s.deck)&&s.deck.length===CHANCE_CARDS.length){
       const byId=Object.fromEntries(CHANCE_CARDS.map(c=>[c.id,c]));
@@ -445,15 +591,22 @@ export class Engine{
     if(Array.isArray(s.players)){
       s.players.forEach((sp,i)=>{
         const p=this.players[i];if(!p)return;
+        const cards=Array.isArray(sp.cards)?sp.cards.slice(0,MAX_HAND_CARDS).map(c=>{
+          const def=HOLDABLE_CARD_MAP[c.key];
+          return def?{uid:c.uid||this.cardUidSeq++,id:def.id,key:def.key,trigger:def.trigger,icon:def.icon,title:def.title,shortTitle:def.shortTitle,desc:def.desc}:null;
+        }).filter(Boolean):[];
         Object.assign(p,{cash:Math.max(0,sp.cash??0),pos:sp.pos,inIsland:!!sp.inIsland,islandTurns:sp.islandTurns||0,
-          ticket:!!sp.ticket,bankrupt:!!sp.bankrupt,team:this.teamMode?(sp.team||p.team||null):null,cashflow:sp.cashflow||undefined});
+          ticket:!!sp.ticket,bankrupt:!!sp.bankrupt,laps:Math.max(0,sp.laps||0),cards,
+          _lastStartBuildTurn:-1,_pendingStartBuild:false,
+          team:this.teamMode?(sp.team||p.team||null):null,cashflow:sp.cashflow||undefined});
       });
     }
     this.board.setTeams(this.teamMode?this.players:null);
     if(Array.isArray(s.tiles)&&s.tiles.length===this.board.tiles.length){
       s.tiles.forEach((st,i)=>{
         const t=this.board.tiles[i];if(!t)return;
-        t.owner=st.owner??null;t.level=Math.max(0,Math.min(HOTEL_LEVEL,st.level||0));t.festival=st.festival||1;
+        t.owner=st.owner??null;t.level=Math.max(0,Math.min(HOTEL_LEVEL,st.level||0));
+        t.festival=st.festival||1;t.bonusMult=st.bonusMult&&st.bonusMult>1?st.bonusMult:1;
       });
     }
   }
@@ -476,9 +629,9 @@ export class Engine{
       }
       if(!tile||tile.owner!==p.id)break;
       const val=sellValue(tile);
-      tile.owner=null;tile.level=0;tile.festival=1;
+      tile.owner=null;tile.level=0;tile.festival=1;tile.bonusMult=1;
       p.cash+=val;
-      this.log(`🏚️ ${p.name}, borcunu ödemek için ${trBelirtme(tile.name)} ${val} ₺'ye sattı.`);
+      this.log(`🏚️ ${p.name}, borcunu ödemek için ${trBelirtme(tile.name)} ${formatK(val)} karşılığında sattı.`);
       this.h.changed();
     }
     if(p.cash<amount){p._shortfall=amount-p.cash;p.cash=0;p.bankrupt=true;return false}
@@ -504,9 +657,9 @@ export class Engine{
         this.over=true;
         if(this.teamMode&&f.team){
           const tName=TEAMS[f.team]?.name||f.team;
-          this.victory={over:true,winner:f.id,winnerTeam:f.team,type:'FinancialFreedomVictory',reason:`${f.name} pasif gelirini (${f.cashflow.passive} ₺) giderlerinin (${f.cashflow.expenses} ₺) üzerine çıkardı ve ${tName} FİNANSAL ÖZGÜRLÜK ZAFERİ kazandı!`};
+          this.victory={over:true,winner:f.id,winnerTeam:f.team,type:'FinancialFreedomVictory',reason:`${f.name} pasif gelirini (${formatK(f.cashflow.passive)}) giderlerinin (${formatK(f.cashflow.expenses)}) üzerine çıkardı ve ${tName} FİNANSAL ÖZGÜRLÜK ZAFERİ kazandı!`};
         }else{
-          this.victory={over:true,winner:f.id,type:'FinancialFreedomVictory',reason:`${f.name} pasif gelirini (${f.cashflow.passive} ₺) toplam giderlerinin (${f.cashflow.expenses} ₺) üzerine çıkardı ve FİNANSAL ÖZGÜRLÜĞÜNE ULAŞTI!`};
+          this.victory={over:true,winner:f.id,type:'FinancialFreedomVictory',reason:`${f.name} pasif gelirini (${formatK(f.cashflow.passive)}) toplam giderlerinin (${formatK(f.cashflow.expenses)}) üzerine çıkardı ve FİNANSAL ÖZGÜRLÜĞÜNE ULAŞTI!`};
         }
         this.log('🏆 '+this.victory.reason);return;
       }
@@ -530,16 +683,75 @@ export class Engine{
         const wt=teams[0],nw=teamNetWorth(this.board,this.players,wt),tName=TEAMS[wt]?.name||wt;
         const rep=this.players.filter(p=>p.team===wt).sort((a,b)=>(a.bankrupt?1:0)-(b.bankrupt?1:0)||netWorth(this.board,b)-netWorth(this.board,a))[0];
         this.over=true;
-        this.victory={over:true,winner:rep.id,winnerTeam:wt,type:'TurnLimitVictory',reason:`${this.maxTurns} tur tamamlandı! ${tName} en yüksek toplam takım servetiyle (${nw.toLocaleString('tr-TR')} ₺) kazandı!`};
+        this.victory={over:true,winner:rep.id,winnerTeam:wt,type:'TurnLimitVictory',reason:`${this.maxTurns} tur tamamlandı! ${tName} en yüksek toplam takım servetiyle (${formatK(nw)}) kazandı!`};
         this.log(`🏆 OYUN BİTTİ! Kazanan: ${tName} — ${this.victory.reason}`);
       }else{
         const ranked=[...this.active].sort((a,b)=>netWorth(this.board,b)-netWorth(this.board,a)||b.cash-a.cash||this.owned(b).length-this.owned(a).length);
         const w=ranked[0],nw=netWorth(this.board,w);
         this.over=true;
-        this.victory={over:true,winner:w.id,type:'TurnLimitVictory',reason:`${this.maxTurns} tur tamamlandı! En yüksek toplam servetle (${nw.toLocaleString('tr-TR')} ₺) kazandı!`};
+        this.victory={over:true,winner:w.id,type:'TurnLimitVictory',reason:`${this.maxTurns} tur tamamlandı! En yüksek toplam servetle (${formatK(nw)}) kazandı!`};
         this.log(`🏆 OYUN BİTTİ! Kazanan: ${w.name} — ${this.victory.reason}`);
       }
     }
+  }
+
+  async executeProactiveCard(p,cardUid,tileIndex){
+    if(this.aborted||this.over||p.bankrupt)return false;
+    const card=(p.cards||[]).find(c=>c.uid===cardUid);
+    if(!card||card.trigger!=='proactive')return false;
+    if(card.key==='free_house'){
+      const elig=eligibleFreeHouseCities(this.board,p);
+      const t=elig.find(x=>x.index===tileIndex);
+      if(!t)return false;
+      this.removeCard(p,cardUid);
+      t.level=Math.min(maxBuildLevel(t,p),t.level+1);
+      this.h.changed();
+      this.log(`🏠 ${p.name}, Bedava 1 Ev kartıyla ${t.name} üzerine ${LEVEL_NAMES[t.level]} dikti!`);
+      await this.ev(p,t,'UpgradeBuilt',`BEDAVA EV · ${t.name.toUpperCase()}`,`${p.name}, Bedava 1 Ev kartıyla ${t.name} üzerine ücretsiz ${LEVEL_NAMES[t.level]} inşa etti!`,0,'Bedava 1 Ev');
+      return false;
+    }
+    if(card.key==='rent_double'){
+      const elig=eligibleRentDoubleCities(this.board,p);
+      const t=elig.find(x=>x.index===tileIndex);
+      if(!t)return false;
+      this.removeCard(p,cardUid);
+      t.bonusMult=2;
+      this.h.changed();
+      this.log(`⚡ ${p.name}, Kira 2× kartını ${t.name} üzerine uyguladı (bir sonraki rakip kirası 2×)!`);
+      await this.ev(p,t,'CardUsed',`KİRA 2× AKTİF · ${t.name.toUpperCase()}`,`${p.name}, ${t.name} mülküne Kira 2× kartı uyguladı! Bir sonraki rakip kirası 2 katına çıkar.`,0,'Kira 2× Kartı');
+      return false;
+    }
+    if(card.key==='free_flight'){
+      const opts=flightOptions(this.board,p,p.pos);
+      if(!opts.length)return false;
+      this.removeCard(p,cardUid);
+      this.h.changed();
+      this.log(`✈️ ${p.name}, Serbest Uçuş Kartını kullandı!`);
+      await this.ev(p,this.board.tile(p.pos),'CardUsed','SERBEST UÇUŞ KARTI',`${p.name} Serbest Uçuş Kartını kullandı ve hedef kareyi seçiyor!`,0,'Serbest Uçuş');
+      await this.flightTurn(p,{fromPos:p.pos,fromCard:true});
+      return true;
+    }
+    return false;
+  }
+
+  async maybeOfferStartBuild(p){
+    if(this.aborted||this.over||p.bankrupt||p.inIsland)return;
+    if(!p._pendingStartBuild||p._lastStartBuildTurn===this.turn)return;
+    p._pendingStartBuild=false;
+    if(checkVictory(this.board,this.active.map(x=>x.id)).over)return;
+    const elig=eligibleStartBuildCities(this.board,p);
+    if(!elig.length)return;
+    p._lastStartBuildTurn=this.turn;
+    const rawIdx=p.isBot?Bot.pickStartBuild(this.board,p,elig,this.difficulty):await this.h.startBuildPick(p,elig);
+    if(this.aborted||rawIdx===null||rawIdx===undefined)return;
+    const t=elig.find(x=>x.index===Number(rawIdx));
+    if(!t)return;
+    const nextLv=t.level+1;
+    const cost=upgradeCost(t,nextLv);
+    if(nextLv>maxBuildLevel(t,p)||p.cash<cost)return;
+    this.modify(p,-cost);t.level=nextLv;this.h.changed();
+    this.log(`🏗️ Başlangıç Hakkı! ${p.name}, ${t.name} üzerine ${LEVEL_NAMES[nextLv]} inşa etti (${formatK(cost)})`);
+    await this.ev(p,t,'UpgradeBuilt',`BAŞLANGIÇ HAKKI · ${t.name.toUpperCase()}`,`${p.name}, Başlangıç inşa hakkıyla ${t.name} üzerine ${LEVEL_NAMES[nextLv]} dikti.`,-cost,'Başlangıç Hakkı');
   }
 
   /** Bir oyuncunun siradaki hamlesi. Cift atarsa cur degismez, UI tekrar cagirir. */
@@ -547,11 +759,65 @@ export class Engine{
     if(this.over||this.aborted)return;
     const p=this.player;
     if(p.bankrupt){this.checkVictory();if(!this.over)this.advance();return}
-    this.log(`— Tur #${this.turn}: ${p.name}${p.team?` (${p.team})`:''} (${p.cash} ₺)`);
-    if(p.inIsland){await this.islandTurn(p);if(this.aborted)return;this.checkVictory();if(!this.over)this.advance();this.checkVictory();this.h.changed();return}
-    if(p.ticket){await this.flightTurn(p);if(this.aborted)return;this.checkVictory();if(!this.over)this.advance();this.checkVictory();this.h.changed();return}
+    p._pendingStartBuild=false;
+    this.log(`— Tur #${this.turn}: ${p.name}${p.team?` (${p.team})`:''} (${formatK(p.cash)})`);
+    if(p.inIsland){
+      await this.islandTurn(p);
+      if(this.aborted)return;
+      await this.maybeOfferStartBuild(p);
+      if(this.aborted)return;
+      this.checkVictory();if(!this.over)this.advance();this.checkVictory();this.h.changed();return;
+    }
+    if(p.ticket){
+      await this.flightTurn(p,{fromPos:p.pos});
+      if(this.aborted)return;
+      await this.maybeOfferStartBuild(p);
+      if(this.aborted)return;
+      this.checkVictory();if(!this.over)this.advance();this.checkVictory();this.h.changed();return;
+    }
 
-    const [d1,d2]=await this.h.rollDice(p,{island:false});
+    // Botlar zar atmadan once elde tuttugu proaktif kartlari kullanabilir
+    if(p.isBot&&p.cards&&p.cards.length){
+      for(let k=0;k<MAX_HAND_CARDS;k++){
+        if(this.aborted||this.over||p.bankrupt)return;
+        const pick=Bot.pickProactiveCard(this.board,p,this.difficulty);
+        if(!pick)break;
+        const usedFlight=await this.executeProactiveCard(p,pick.cardUid,pick.tileIndex);
+        if(this.aborted)return;
+        this.checkVictory();
+        if(this.over){this.h.changed();return}
+        if(usedFlight){
+          await this.maybeOfferStartBuild(p);
+          if(this.aborted)return;
+          this.checkVictory();
+          if(!this.over){this.consec=0;this.advance()}
+          this.checkVictory();this.h.changed();return;
+        }
+      }
+    }
+
+    let rollRes=null;
+    for(let guard=0;guard<8;guard++){
+      rollRes=await this.h.rollDice(p,{island:false,canUseCards:!p.isBot});
+      if(this.aborted)return;
+      if(rollRes&&!Array.isArray(rollRes)&&rollRes.useCard){
+        const usedFlight=await this.executeProactiveCard(p,rollRes.useCard.uid,rollRes.useCard.tileIndex);
+        if(this.aborted)return;
+        this.checkVictory();
+        if(this.over){this.h.changed();return}
+        if(usedFlight){
+          await this.maybeOfferStartBuild(p);
+          if(this.aborted)return;
+          this.checkVictory();
+          if(!this.over){this.consec=0;this.advance()}
+          this.checkVictory();this.h.changed();return;
+        }
+        continue;
+      }
+      break;
+    }
+    if(!Array.isArray(rollRes))rollRes=[rnd(6),rnd(6)];
+    const [d1,d2]=rollRes;
     if(this.aborted)return;
     const dbl=d1===d2;this.consec=dbl?this.consec+1:0;
     this.log(`🎲 ${p.name} zar attı: [${d1}] + [${d2}] = ${d1+d2}${dbl?' (ÇİFT ZAR!)':''}`);
@@ -562,6 +828,8 @@ export class Engine{
     await this.movePlayer(p,d1+d2);
     if(this.aborted)return;
     await this.resolve(p);
+    if(this.aborted)return;
+    await this.maybeOfferStartBuild(p);
     if(this.aborted)return;
     this.checkVictory();
     if(this.over){this.h.changed();return}
@@ -578,9 +846,10 @@ export class Engine{
     const triggerPassStart=async()=>{
       if(!willPass||paidStart||this.aborted)return;
       paidStart=true;
+      this.markPassedStart(p);
       const bonus=p.cashflow?Math.max(START_BONUS,net(p.cashflow)):START_BONUS;
       p.cash+=bonus;
-      this.log(`🚩 ${p.name} başlangıçtan geçti: +${bonus} ₺ tur maaşı`);
+      this.log(`🚩 ${p.name} başlangıçtan geçti: +${formatK(bonus)} tur maaşı`);
       this.h.changed();
       await this.h.passedStart(p,bonus);
     };
@@ -608,22 +877,33 @@ export class Engine{
         p.ticket=true;this.log(`✈️ ${p.name} havalimanına indi, sonraki tur istediği şehre uçacak.`);
         await this.ev(p,t,'AirportFlight','VIP HAVALİMANI BİLETİ',`${p.name} havalimanına indi! Sonraki tur dilediği şehre ücretsiz uçabilecek.`);break;
       case 'TaxOffice':{
-        const tax=TAX_FIXED;
+        const {tax,cash,propVal,wealth}=calcTax(this.board,p);
+        const waiver=(p.cards||[]).find(c=>c.key==='tax_waiver');
+        if(tax>0&&waiver){
+          const use=p.isBot?Bot.shouldUseTaxWaiver(this.board,p,tax,this.difficulty):await this.h.useCardPrompt(p,waiver,{kind:'tax_waiver',tile:t,tax,cash,propVal,wealth});
+          if(this.aborted)return;
+          if(use){
+            this.removeCard(p,waiver.uid);this.h.changed();
+            this.log(`🧾 ${p.name}, Vergi Muafiyeti kartıyla ${formatK(tax)} vergiden muaf oldu!`);
+            await this.ev(p,t,'CardUsed','VERGİ MUAFİYETİ',`${p.name} Vergi Muafiyeti kartını kullandı ve ${formatK(tax)} servet vergisini ödemedi!`,0,`Tasarruf: ${formatK(tax)}`);
+            break;
+          }
+        }
         await this.charge(p,tax,null);this.h.changed();
-        this.log(`🏛️ ${p.name} ${tax} ₺ vergi ödedi.`);
-        await this.ev(p,t,'TaxPaid','VERGİ DAİRESİ',`${p.name} vergi dairesine sabit ${tax} ₺ vergi ödedi.`,-tax);
+        this.log(`🏛️ ${p.name} toplam servetinin (%10 · ${formatK(wealth)}) vergisi olarak ${formatK(tax)} ödedi.`);
+        await this.ev(p,t,'TaxPaid','SERVET VERGİSİ (%10)',`Nakit ${formatK(cash)} + Mülk ${formatK(propVal)} = ${formatK(wealth)} toplam servet üzerinden %10 vergi.`,-tax,`Toplam Servet: ${formatK(wealth)}`);
         await this.checkBroke(p,null);break;}
     }
   }
 
   async checkBroke(p,creditor){
     if(!p.bankrupt)return;
-    p.cash=0;
+    p.cash=0;p.cards=[];
     this.log(`💀 ${p.name} İFLAS ETTİ!`);
     if(creditor&&!this.teamMode){
-      for(const t of this.board.tiles.filter(x=>x.owner===p.id))t.owner=creditor.id;
+      for(const t of this.board.tiles.filter(x=>x.owner===p.id)){t.owner=creditor.id;t.bonusMult=1}
     }else{
-      for(const t of this.board.tiles.filter(x=>x.owner===p.id)){t.owner=null;t.level=0;t.festival=1}
+      for(const t of this.board.tiles.filter(x=>x.owner===p.id)){t.owner=null;t.level=0;t.festival=1;t.bonusMult=1}
     }
     await this.h.bankrupt(p,this.teamMode?null:creditor);this.h.changed();
   }
@@ -631,7 +911,7 @@ export class Engine{
   async offerUpgrade(p,t,{afterBuy=false}={}){
     if(this.aborted||p.bankrupt||t.type!=='City'||t.owner!==p.id||isLandmark(t))return;
     if(afterBuy&&checkVictory(this.board,this.active.map(x=>x.id)).over)return;
-    const maxLv=maxBuildLevel(t);
+    const maxLv=maxBuildLevel(t,p);
     if(maxLv<=t.level)return;
     if(p.cash<upgradeCost(t,t.level+1))return;
     const raw=p.isBot?Bot.buildLevel(t,p,this.board,this.difficulty):await this.h.upgrade(p,t,maxLv);
@@ -641,7 +921,7 @@ export class Engine{
       const cost=upgradeCost(t,target);
       if(p.cash>=cost){
         this.modify(p,-cost);t.level=target;this.h.changed();
-        this.log(`🔨 ${p.name}, ${t.name} üzerine ${LEVEL_NAMES[target]} inşa etti (${cost} ₺)`);
+        this.log(`🔨 ${p.name}, ${t.name} üzerine ${LEVEL_NAMES[target]} inşa etti (${formatK(cost)})`);
         await this.ev(p,t,'UpgradeBuilt',`${t.name.toUpperCase()} GELİŞTİRİLDİ!`,`${p.name}, ${t.name} üzerindeki tesisini geliştirdi (${LEVEL_NAMES[t.level]}).`,-cost);
       }
     }
@@ -653,8 +933,8 @@ export class Engine{
       if(p.cash>=t.land){
         const yes=p.isBot?Bot.shouldBuy(t,p,b,this.difficulty):await this.h.buy(p,t);
         if(yes){
-          this.modify(p,-t.land);t.owner=p.id;t.level=0;this.h.changed();
-          this.log(`🏢 ${p.name}, ${t.name} mülkünü ${t.land} ₺'ye SATIN ALDI!`);
+          this.modify(p,-t.land);t.owner=p.id;t.level=0;t.bonusMult=1;this.h.changed();
+          this.log(`🏢 ${p.name}, ${t.name} mülkünü ${formatK(t.land)} bedelle SATIN ALDI!`);
           await this.ev(p,t,'PropertyBought',`${t.name.toUpperCase()} SATIN ALINDI!`,`${p.name}, ${t.name} arsasını portföyüne kattı.`,-t.land);
           if(t.type==='City')await this.offerUpgrade(p,t,{afterBuy:true});
         }else this.log(`ℹ️ ${p.name}, ${t.name} mülkünü almadı.`);
@@ -673,40 +953,88 @@ export class Engine{
       return;
     }
     const rent=calcRent(b,t);
-    this.log(`⚠️ ${p.name}, ${trIyelik(owner.name)} ${t.name} mülküne bastı! Kira: ${rent} ₺`);
-    const paid=await this.charge(p,rent,owner);
-    const paidAmt=paid?rent:Math.max(0,rent-(p._shortfall||0));
-    owner.cash+=paidAmt;this.h.changed();
-    await this.ev(p,t,'RentPaid','KİRA ÖDEMESİ',`${p.name}, ${trYonelme(owner.name)} ${t.name} için konaklama bedeli ödedi.`,-rent,`Ev Sahibi: ${owner.name}`);
-    if(p.bankrupt){await this.checkBroke(p,owner);return}
+    const hadBonus=(t.bonusMult||1)>1;
+    const shield=(p.cards||[]).find(c=>c.key==='rent_shield');
+    let shielded=false;
+    if(rent>0&&shield){
+      const use=p.isBot?Bot.shouldUseRentShield(b,p,t,rent,this.difficulty):await this.h.useCardPrompt(p,shield,{kind:'rent_shield',tile:t,rent,owner});
+      if(this.aborted)return;
+      if(use){
+        shielded=true;
+        this.removeCard(p,shield.uid);this.h.changed();
+        this.log(`🛡️ ${p.name}, Kira Muafiyeti kartıyla ${t.name} kirasını (${formatK(rent)}) ödemeden geçti!`);
+        await this.ev(p,t,'CardUsed','KİRA MUAFİYETİ',`${p.name}, Kira Muafiyeti kartını kullandı ve ${trYonelme(owner.name)} ${formatK(rent)} kira ödemedi!`,0,`Ev Sahibi: ${owner.name}`);
+      }
+    }
+    if(!shielded){
+      this.log(`⚠️ ${p.name}, ${trIyelik(owner.name)} ${t.name} mülküne bastı! Kira: ${formatK(rent)}${hadBonus?' (⚡ Kira 2×)':''}`);
+      const paid=await this.charge(p,rent,owner);
+      const paidAmt=paid?rent:Math.max(0,rent-(p._shortfall||0));
+      owner.cash+=paidAmt;
+      if(hadBonus)t.bonusMult=1;
+      this.h.changed();
+      await this.ev(p,t,'RentPaid','KİRA ÖDEMESİ',`${p.name}, ${trYonelme(owner.name)} ${t.name} için konaklama bedeli ödedi.${hadBonus?' (⚡ Kira 2× kartı etkili!)':''}`,-rent,`Ev Sahibi: ${owner.name}`);
+      if(p.bankrupt){await this.checkBroke(p,owner);return}
+    }
     if(canBuyout(t,p.id,p.cash,b)){
       const cost=buyoutCost(t);
       const yes=p.isBot?Bot.shouldBuyout(t,p,b,this.difficulty):await this.h.buyout(p,t,cost);
       if(yes){
-        this.modify(p,-cost);owner.cash+=cost;t.owner=p.id;this.h.changed();
-        this.log(`🔥 ZORLA SATIN ALMA! ${p.name}, ${trAyrilma(owner.name)} ${t.name} mülkünü ${cost} ₺'ye aldı!`);
-        await this.ev(p,t,'PropertyBought','ZORLA SATIN ALMA (BUYOUT)!',`${p.name}, ${trIyelik(owner.name)} elindeki ${t.name} mülkünü değerinin 2 katına devraldı!`,-cost);
+        this.modify(p,-cost);owner.cash+=cost;t.owner=p.id;t.bonusMult=1;this.h.changed();
+        this.log(`🔥 ZORLA SATIN ALMA! ${p.name}, ${trAyrilma(owner.name)} ${t.name} mülkünü ${formatK(cost)} bedelle devraldı!`);
+        await this.ev(p,t,'PropertyBought','ZORLA SATIN ALMA (BUYOUT)!',`${p.name}, ${trIyelik(owner.name)} elindeki ${t.name} mülkünü değerinin 1,5 katına devraldı!`,-cost);
       }
     }
   }
 
   async chance(p){
     const c=this.draw();this.log(`🃏 Şans: "${c.title}" — ${c.desc}`);
-    let amount=0,desc=c.desc;
+    let amount=0,desc=c.desc,extra=c.title;
+    if(c.holdable){
+      if(!Array.isArray(p.cards))p.cards=[];
+      if(p.cards.length<MAX_HAND_CARDS){
+        p.cards.push({uid:this.cardUidSeq++,id:c.id,key:c.key,trigger:c.trigger,icon:c.icon,title:c.title,shortTitle:c.shortTitle,desc:c.desc});
+        desc=`Kart eline saklandı (${p.cards.length}/${MAX_HAND_CARDS}): ${c.desc}`;
+        extra=`${c.icon} Saklanabilir Kart (${p.cards.length}/${MAX_HAND_CARDS})`;
+        this.log(`🃏 ${p.name}, "${c.title}" kartını eline sakladı (${p.cards.length}/${MAX_HAND_CARDS}).`);
+      }else{
+        this.modify(p,75);amount=75;
+        desc=`Kart elin dolu (${MAX_HAND_CARDS}/${MAX_HAND_CARDS})! "${c.title}" kartı bozduruldu: +${formatK(75)}.`;
+        extra='El Dolu · Bozduruldu';
+        this.log(`💰 ${p.name} kart eli dolu olduğu için "${c.title}" kartını +${formatK(75)} karşılığında bozdurdu.`);
+      }
+      this.h.changed();
+      await this.ev(p,this.board.tile(p.pos),'ChanceCard',`ŞANS: ${c.title.toUpperCase()}`,desc,amount,extra);
+      return;
+    }
     switch(c.act){
       case 'reward':this.modify(p,c.value);amount=c.value;break;
       case 'penalty':await this.charge(p,c.value,null);amount=-c.value;break;
-      case 'airport':p.pos=AIRPORT;p.ticket=true;await this.h.teleport(p,AIRPORT);break;
-      case 'start':p.pos=0;p.cash+=START_BONUS;amount=START_BONUS;await this.h.teleport(p,0);await this.h.passedStart(p,START_BONUS);break;
-      case 'island':await this.sendToIsland(p);break;
-      case 'upgrade':{
-        const t=this.board.tiles.filter(x=>x.owner===p.id&&x.level<MAX_HOUSES&&x.group!=='Tourism').sort((a,b)=>a.land-b.land)[0];
-        if(t){t.level=Math.min(MAX_HOUSES,t.level+1);desc=`${t.name} mülküne ücretsiz 1 ev dikildi (${LEVEL_NAMES[t.level]})!`;this.log(`🎉 ${t.name} mülküne ücretsiz imar yapıldı!`)}
-        else{desc=`${p.name} henüz ücretsiz ev eklenebilecek (4 ev altı) bir şehre sahip değil.`}
+      case 'maintenance':{
+        const mine=this.owned(p).filter(t=>t.type==='City');
+        let houses=0,hotels=0;
+        for(const t of mine){
+          if(t.level>=HOTEL_LEVEL)hotels++;
+          else houses+=t.level;
+        }
+        const cost=houses*(c.perHouse||25)+hotels*(c.perHotel||60);
+        if(cost>0){
+          await this.charge(p,cost,null);amount=-cost;
+          desc=`${houses} ev ve ${hotels} otel için toplam ${formatK(cost)} bakım masrafı ödendi.`;
+          this.log(`🔧 ${p.name}, ${houses} ev ve ${hotels} otel için ${formatK(cost)} bakım masrafı ödedi.`);
+        }else{
+          desc=`Henüz evin veya otelin olmadığı için bakım masrafı ödemedin.`;
+        }
         break;}
+      case 'airport':p.pos=AIRPORT;p.ticket=true;await this.h.teleport(p,AIRPORT);break;
+      case 'start':
+        this.markPassedStart(p);
+        p.pos=0;p.cash+=START_BONUS;amount=START_BONUS;
+        await this.h.teleport(p,0);await this.h.passedStart(p,START_BONUS);break;
+      case 'island':await this.sendToIsland(p);break;
     }
     this.h.changed();
-    await this.ev(p,this.board.tile(p.pos),'ChanceCard',`ŞANS: ${c.title.toUpperCase()}`,desc,amount,c.title);
+    await this.ev(p,this.board.tile(p.pos),'ChanceCard',`ŞANS: ${c.title.toUpperCase()}`,desc,amount,extra);
     if(p.bankrupt)await this.checkBroke(p,null);
   }
 
@@ -732,18 +1060,41 @@ export class Engine{
   }
 
   async islandTurn(p){
-    if(p.cash>=100){
-      const payNow=p.isBot?Bot.shouldPayBail(this.board,p,this.difficulty):await this.h.islandChoice?.(p);
-      if(payNow){
-        this.modify(p,-100);p.inIsland=false;p.islandTurns=0;this.h.changed();
-        this.log(`⛵ ${p.name} 100 ₺ kefalet ödeyerek adadan ayrıldı.`);
-        await this.ev(p,this.board.tile(ISLAND),'TaxPaid','KEFALET',`${p.name} 100 ₺ feribot ücreti ödeyerek adadan ayrıldı.`, -100);
-        const [d1,d2]=await this.h.rollDice(p,{island:false});
+    const escapeCard=(p.cards||[]).find(c=>c.key==='island_escape')||null;
+    if(escapeCard||p.cash>=BAIL_COST){
+      let choice='roll';
+      if(p.isBot){
+        if(escapeCard&&Bot.shouldUseIslandEscape(this.board,p,this.difficulty))choice='card';
+        else if(p.cash>=BAIL_COST&&Bot.shouldPayBail(this.board,p,this.difficulty))choice='bail';
+      }else{
+        const raw=await this.h.islandChoice?.(p,{canBail:p.cash>=BAIL_COST,escapeCard});
+        if(raw==='card'&&escapeCard)choice='card';
+        else if((raw==='bail'||raw===true)&&p.cash>=BAIL_COST)choice='bail';
+      }
+      if(choice==='card'&&escapeCard){
+        this.removeCard(p,escapeCard.uid);p.inIsland=false;p.islandTurns=0;this.h.changed();
+        this.log(`⛵ ${p.name}, Ada Çıkış Kartı ile ücretsiz olarak adadan ayrıldı!`);
+        await this.ev(p,this.board.tile(ISLAND),'CardUsed','ADA ÇIKIŞ KARTI',`${p.name}, Ada Çıkış Kartını kullanarak kefalet ödemeden adadan ayrıldı!`,0,'Ada Çıkış Kartı');
+        const rollOut=await this.h.rollDice(p,{island:false,canUseCards:false});
+        if(this.aborted)return;
+        const [d1,d2]=Array.isArray(rollOut)?rollOut:[rnd(6),rnd(6)];
+        this.log(`🎲 ${p.name} zar attı: [${d1}] + [${d2}] = ${d1+d2}`);
+        await this.movePlayer(p,d1+d2);await this.resolve(p);return;
+      }
+      if(choice==='bail'&&p.cash>=BAIL_COST){
+        this.modify(p,-BAIL_COST);p.inIsland=false;p.islandTurns=0;this.h.changed();
+        this.log(`⛵ ${p.name} ${formatK(BAIL_COST)} kefalet ödeyerek adadan ayrıldı.`);
+        await this.ev(p,this.board.tile(ISLAND),'TaxPaid','KEFALET',`${p.name} ${formatK(BAIL_COST)} feribot ücreti ödeyerek adadan ayrıldı.`,-BAIL_COST);
+        const rollOut=await this.h.rollDice(p,{island:false,canUseCards:false});
+        if(this.aborted)return;
+        const [d1,d2]=Array.isArray(rollOut)?rollOut:[rnd(6),rnd(6)];
         this.log(`🎲 ${p.name} zar attı: [${d1}] + [${d2}] = ${d1+d2}`);
         await this.movePlayer(p,d1+d2);await this.resolve(p);return;
       }
     }
-    const [d1,d2]=await this.h.rollDice(p,{island:true});
+    const rollTry=await this.h.rollDice(p,{island:true,canUseCards:false});
+    if(this.aborted)return;
+    const [d1,d2]=Array.isArray(rollTry)?rollTry:[rnd(6),rnd(6)];
     this.log(`🏝️ ${p.name} adadan çıkmak için zar attı: [${d1}]+[${d2}]`);
     if(d1===d2){
       p.inIsland=false;p.islandTurns=0;this.log(`🎉 ÇİFT ZAR! ${p.name} adadan kaçtı!`);
@@ -751,31 +1102,33 @@ export class Engine{
     }
     p.islandTurns--;
     if(p.islandTurns<=0){
-      await this.charge(p,100,null);p.inIsland=false;p.islandTurns=0;
-      this.log(`⛵ ${p.name} süresi dolunca 100 ₺ kefalet ödeyerek adadan ayrıldı.`);
-      await this.ev(p,this.board.tile(ISLAND),'TaxPaid','KEFALET','Kayıp Ada süresi doldu, 100 ₺ feribot ücreti ödendi.',-100);
+      await this.charge(p,BAIL_COST,null);p.inIsland=false;p.islandTurns=0;
+      this.log(`⛵ ${p.name} süresi dolunca ${formatK(BAIL_COST)} kefalet ödeyerek adadan ayrıldı.`);
+      await this.ev(p,this.board.tile(ISLAND),'TaxPaid','KEFALET',`Kayıp Ada süresi doldu, ${formatK(BAIL_COST)} feribot ücreti ödendi.`,-BAIL_COST);
       if(p.bankrupt)await this.checkBroke(p,null);
     }else this.log(`⏳ ${p.name} bu turu adada geçirdi (kalan: ${p.islandTurns}).`);
     this.h.changed();
   }
 
-  async flightTurn(p){
-    p.ticket=false;
-    const opts=flightOptions(this.board,p);
+  async flightTurn(p,{fromPos=AIRPORT,fromCard=false}={}){
+    if(!fromCard)p.ticket=false;
+    const opts=flightOptions(this.board,p,fromPos);
+    if(!opts.length)return;
     let rawIdx;
-    if(p.isBot){rawIdx=Bot.flightTile(this.board,p,opts,this.difficulty)}
+    if(p.isBot){rawIdx=Bot.flightTile(this.board,p,opts,this.difficulty,fromPos)}
     else rawIdx=await this.h.flight(p,opts);
     if(this.aborted)return;
     const chosen=opts.find(t=>t.index===rawIdx)||opts[0];
     const idx=chosen.index;
-    const willPass=flightPassesStart(idx);
+    const willPass=flightPassesStartFrom(fromPos,idx);
     let paidStart=false;
     const triggerPassStart=async()=>{
       if(!willPass||paidStart||this.aborted)return;
       paidStart=true;
+      this.markPassedStart(p);
       const bonus=p.cashflow?Math.max(START_BONUS,net(p.cashflow)):START_BONUS;
       p.cash+=bonus;
-      this.log(`🚩 ${p.name} uçuşta başlangıçtan geçti: +${bonus} ₺ tur maaşı`);
+      this.log(`🚩 ${p.name} uçuşta başlangıçtan geçti: +${formatK(bonus)} tur maaşı`);
       this.h.changed();
       await this.h.passedStart(p,bonus);
     };

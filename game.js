@@ -10,8 +10,8 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createDirector} from './action.js?v=4';
 import {createLands,floatBalloon} from './lands.js?v=26';
 import {createInvestors} from './investors.js?v=8';
-import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=3';
-import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_FIXED,RESORT_RENTS,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=9';
+import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=4';
+import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,eligibleStartBuildCities,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=10';
 
 const $=s=>document.querySelector(s);
 const escHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,7 +95,7 @@ function sleep(ms){
   });
 }
 const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
-const money=n=>Math.round(n).toLocaleString('tr-TR')+' ₺';
+const money=formatK;
 function tween(ms,fn){
   const sid=sessionId,spd=getSpeed();
   if(!paused&&document.hidden){fn(1);return Promise.resolve()}
@@ -387,8 +387,9 @@ function drawTileCanvas(t){
 
       // Fiyat
       x.fillStyle='#166534';
-      x.font='700 54px TourFont';
-      x.fillText(`₺${def.land}`,W/2,H-42);
+      const priceTxt=`${def.land}K ₺`;
+      fitText(x,priceTxt,W-34,50,'TourFont',26);
+      x.fillText(priceTxt,W/2,H-42);
     }else{
       // Satin alinan kare: TAMAMEN oyuncunun rengiyle boyali, ince ulke bandi, beyaz-konturlu ad, guncel kira
       x.fillStyle=owner.color;x.fillRect(0,0,W,H);
@@ -425,27 +426,28 @@ function drawTileCanvas(t){
       // Guncel kira (koyu hap zemin + parlak yazi -> her renkte aninda okunur)
       const rent=calcRent(E.board,st);
       const mono=isCity&&st.level===0&&isMonopoly(E.board,def.group);
+      const hasBonus=(st.bonusMult||1)>1;
       const pillY=isCity?(lines.length>1?130:112):230;
       const pillH=58;
       x.fillStyle='rgba(27,18,12,.84)';
       rr(x,26,pillY,W-52,pillH,15);x.fill();
       x.strokeStyle='rgba(255,248,225,.42)';x.lineWidth=3;x.stroke();
 
-      const rentTxt=`${Math.round(rent).toLocaleString('tr-TR')} ₺`;
-      fitText(x,rentTxt,W-74,40,'TourFont',22);
-      x.fillStyle=st.festival>1?'#ffd859':'#fffaf0';
+      const rentTxt=formatK(rent);
+      fitText(x,rentTxt,W-70,38,'TourFont',20);
+      x.fillStyle=(st.festival>1||hasBonus)?'#ffd859':'#fffaf0';
       x.textBaseline='middle';
       x.fillText(rentTxt,W/2,pillY+pillH/2+2);
       x.textBaseline='alphabetic';
 
-      // Tekel veya Festival rozeti
-      if(st.festival>1||mono){
-        const tag=st.festival>1?`FEST ${st.festival}×`:'★ 2×';
+      // Tekel, Festival veya Kira 2x rozeti
+      if(st.festival>1||mono||hasBonus){
+        const tag=hasBonus?(st.festival>1?`⚡2× F${st.festival}×`:'⚡ 2× KART'):(st.festival>1?`FEST ${st.festival}×`:'★ 2×');
         const tagY=pillY+pillH+6;
-        x.fillStyle=st.festival>1?'#f5c542':'#fff7d6';
-        rr(x,64,tagY,W-128,34,10);x.fill();
+        x.fillStyle=hasBonus?'#d8b4fe':(st.festival>1?'#f5c542':'#fff7d6');
+        rr(x,52,tagY,W-104,34,10);x.fill();
         x.strokeStyle='#231812';x.lineWidth=3.5;x.stroke();
-        x.fillStyle='#231812';x.font='700 24px TourFont';x.textBaseline='middle';
+        x.fillStyle='#231812';fitText(x,tag,W-120,23,'TourFont',16);x.textBaseline='middle';
         x.fillText(tag,W/2,tagY+18);
         x.textBaseline='alphabetic';
       }
@@ -462,8 +464,8 @@ function drawTileCanvas(t){
       fitText(x,def.name.toUpperCase(),W-90,68,'TourFont',34);
       x.fillText(def.name.toUpperCase(),W/2,116);
       if(def.type==='Start'){
-        x.font='700 48px TourFont';
-        x.fillText(`+${START_BONUS} ₺`,W/2,174);
+        x.font='700 46px TourFont';
+        x.fillText(`+${START_BONUS}K ₺`,W/2,174);
       }
     }else{
       x.fillStyle=col;x.fillRect(0,0,W,84);
@@ -478,7 +480,7 @@ function drawTileCanvas(t){
         x.fillStyle='#c94a2a';x.font='700 160px TourFont';x.textBaseline='middle';
         x.fillText('?',W/2,286);x.textBaseline='alphabetic';
       }else if(def.type==='TaxOffice'){
-        // Tek sade vergi ikonu + tutar
+        // Tek sade vergi ikonu + %10 servet vergisi
         x.save();
         x.fillStyle='#d8ceb8';x.strokeStyle='#231812';x.lineWidth=8;x.lineJoin='round';
         x.beginPath();x.moveTo(W/2-78,194);x.lineTo(W/2,140);x.lineTo(W/2+78,194);x.closePath();x.fill();x.stroke();
@@ -486,8 +488,8 @@ function drawTileCanvas(t){
         for(const ox of [-48,0,48]){x.fillRect(W/2+ox-11,212,22,74);x.strokeRect(W/2+ox-11,212,22,74)}
         x.fillRect(W/2-82,286,164,18);x.strokeRect(W/2-82,286,164,18);
         x.restore();
-        x.fillStyle='#231812';x.font='700 68px TourFont';x.fillText(`${TAX_FIXED} ₺`,W/2,388);
-        x.fillStyle='#5c4a38';x.font='700 24px TourFont';x.fillText('SABİT VERGİ',W/2,428);
+        x.fillStyle='#231812';x.font='700 78px TourFont';x.fillText(`%${Math.round(TAX_RATE*100)}`,W/2,388);
+        x.fillStyle='#5c4a38';x.font='700 24px TourFont';x.fillText('SERVET VERGİSİ',W/2,428);
       }
     }
   }
@@ -500,7 +502,7 @@ function tileTexSig(t){
   const ow=P[st.owner-1];
   const rent=calcRent(E.board,st);
   const mono=t.def.type==='City'&&st.level===0&&isMonopoly(E.board,t.def.group)?1:0;
-  return `${st.owner}|${ow?.color||''}|${E.teamMode?(ow?.team||''):''}|${st.level}|${st.festival}|${rent}|${mono}`;
+  return `${st.owner}|${ow?.color||''}|${E.teamMode?(ow?.team||''):''}|${st.level}|${st.festival}|${st.bonusMult||1}|${rent}|${mono}`;
 }
 function refreshTileTexture(t,force=false){
   const sig=tileTexSig(t);
@@ -934,6 +936,7 @@ function disposeTileFestival(t){
 async function refreshTile(t,animate=true){
   const st=E.board.tiles[t.i],old=t.state;
   const changedOwner=old.owner!==st.owner,changedLv=old.level!==st.level;
+  let waitBuild=false;
   if(changedOwner||changedLv){
     disposeTileOwnership(t);
     const owner=st.owner?P[st.owner-1]:null;
@@ -944,6 +947,7 @@ async function refreshTile(t,animate=true){
         if(buildingPool.ready){
           buildingPool.setTile(t,owner.color,lv,animate);
           buildingPool.update();
+          if(animate&&getSpeed()<20&&!document.hidden)waitBuild=true;
         }else{
           // Yedek basit ev/otel (GLB yuklenemezse)
           const grp=new THREE.Group();
@@ -960,9 +964,9 @@ async function refreshTile(t,animate=true){
             }
           }
           t.group.add(grp);t.house=grp;
-          if(animate){
+          if(animate&&getSpeed()<20&&!document.hidden){
             grp.scale.setScalar(.01);
-            tween(420,k=>grp.scale.setScalar(Math.max(.01,(1-Math.pow(1-k,3))*(1+Math.sin(k*Math.PI)*.18))));
+            await tween(420,k=>grp.scale.setScalar(Math.max(.01,(1-Math.pow(1-k,3))*(1+Math.sin(k*Math.PI)*.18))));
           }
         }
       }
@@ -983,8 +987,9 @@ async function refreshTile(t,animate=true){
       const s=new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(c)}));s.scale.set(.56,.56,1);s.position.set(0,1.75,-.52);t.group.add(s);t.aura=s;
     }
   }
-  t.state={owner:st.owner,level:st.level,festival:st.festival};
+  t.state={owner:st.owner,level:st.level,festival:st.festival,bonusMult:st.bonusMult||1};
   refreshTileTexture(t);
+  if(waitBuild)await sleep(420);
 }
 
 /* -------------------------------------------------------------- oyuncu kasalari + ahsap iskele platformlari */
@@ -1201,7 +1206,7 @@ async function wobble(p){play(p,'Sad',{once:true})}
 async function collapse(p){play(p,'Bankrupt',{once:true,hold:true});await sleep(2400)}
 async function alertHop(p){if(!p?.mesh)return;play(p,'Hop',{once:true});await tween(450,k=>{if(p.mesh)p.mesh.position.y=TOPY+Math.sin(k*Math.PI)*.25})}
 function celebrate(p){const sid=sessionId;p.mesh.visible=true;play(p,'Celebrate');(async()=>{for(let i=0;i<10;i++){if(sid!==sessionId||!E.over)return;burst(p.mesh.position,p.color,6);await sleep(850)}})()}
-// Vurgu yazisi (BENIM! / GUUUM! / KIRA! vb.) ve sonrasindaki nefes suresi
+// Vurgu yazisi (BENIM! / GUUUM! / KIRA! vb.) ve sonrasindaki nefes suresi — bot ve insan ESIT tempo
 const IMPACT_GAP_MS=450;
 function actionBeat(ev){
   if(!director.on)return Promise.resolve(false);
@@ -1213,11 +1218,12 @@ function actionBeat(ev){
     UpgradeBuilt:['GÜÜÜM!',{tone:'mustard',shake:.3}],
     TaxPaid:['VERGİ!',{tone:'violet',menace:true}],
     ChanceCard:['ŞANS!',{tone:'teal'}],
+    CardUsed:['KART!',{tone:'teal'}],
     FestivalOrganized:['FESTİVAL!',{tone:'mustard'}],
     AirportFlight:['BİLET!',{tone:'teal'}],
   }[ev.type];
   if(!B)return Promise.resolve(false);
-  return director.impact(m,B[0],{...B[1],sub,face:true,ms:ev.player.isBot?1050:1300});
+  return director.impact(m,B[0],{...B[1],sub,face:true,ms:1200});
 }
 function eventFx(ev,opts={}){
   const p=ev.player,pos=p.mesh.position;
@@ -1225,7 +1231,7 @@ function eventFx(ev,opts={}){
   if(!opts.skipReactions)reactions(ev);
   if(ev.amount>0)sfx('coinGain');else if(ev.amount<0)sfx('coinPay');
   if(ev.type==='PropertyBought'||ev.type==='UpgradeBuilt'){sfx('build');burst(pos,'#ffe27a',12,{vy:2.4});if(ev.type==='UpgradeBuilt')burst(pos,'#ffffff',8)}
-  if(ev.type==='ChanceCard')sfx('cardFlip');
+  if(ev.type==='ChanceCard'||ev.type==='CardUsed')sfx('cardFlip');
   if(ev.type==='RentPaid'){burst(pos,'#ffd54a',10);wobble(p)}
   if(ev.type==='FestivalOrganized'){sfx('build');burst(tiles[ev.tile.index].group.position,'#ff9ad5',18,{rand:true,vy:4})}
   if(ev.type==='AirportFlight')sfx('turnBell');
@@ -1562,6 +1568,14 @@ function updateTurnBadge(){
   const tb=$('#turnBadge');if(!tb)return;
   tb.textContent=E.maxTurns?`Tur ${E.turn}/${E.maxTurns}`:`Tur ${E.turn}`;
 }
+let activeRollCardCtx=null; // { player, onUseCard(card) } — zar beklerken tiklanabilir proaktif kartlar
+function isProactiveCardEligibleNow(p,card){
+  if(!p||!card||card.trigger!=='proactive'||!E)return false;
+  if(card.key==='free_house')return eligibleFreeHouseCities(E.board,p).length>0;
+  if(card.key==='rent_double')return eligibleRentDoubleCities(E.board,p).length>0;
+  if(card.key==='free_flight')return flightOptions(E.board,p,p.pos).length>0;
+  return false;
+}
 function renderPlayers(){
   const box=$('#players');box.innerHTML='';
   if(E.teamMode){
@@ -1572,13 +1586,41 @@ function renderPlayers(){
     }).join('');
     box.appendChild(tb);
   }
+  const showFullCardsFor=(p,i)=>{
+    if(online.active)return i===online.seatIndex;
+    if(p.isBot)return false;
+    return humanCount()<=1||E.player===p;
+  };
   P.forEach((p,i)=>{
     const d=document.createElement('div');
     d.className='pl panel'+(E.player===p?' active':'')+(p.bankrupt?' out':'')+(E.teamMode&&p.team?` team-${p.team}`:'');
     const own=E.owned(p).length,mono=E.teamMode?0:MONOPOLY_COUNT(E.board,p.id);
-    const badges=[p.inIsland?'🏝 adada':'',p.ticket?'✈ bilet':'',mono?`★${mono} tekel`:''].filter(Boolean).join(' · ');
+    const fullCards=showFullCardsFor(p,i);
+    const hand=Array.isArray(p.cards)?p.cards:[];
+    const cardCnt=fullCards?hand.length:(p.cardCount??hand.length);
+    const badges=[p.inIsland?'🏝 adada':'',p.ticket?'✈ bilet':'',mono?`★${mono} tekel`:'',(!fullCards&&cardCnt>0)?`🃏 ${cardCnt}`:''].filter(Boolean).join(' · ');
     const rt=roleTag(p);
     d.innerHTML=`<i class="dot" style="background:${p.color}"></i><div class="nm">${E.teamMode?teamBadge(p.team):''}${escHtml(p.name)}${rt?`<span style="color:var(--muted);font-weight:500">${rt}</span>`:''}</div><div class="cash" data-i="${i}">${money(Math.round(shownCash[i]??p.cash))}</div><div class="sub">${own} mülk${p.cashflow?` · ${p.cashflow.profession}`:''}</div><div class="badges">${badges}</div>`;
+    if(fullCards&&hand.length>0&&!p.bankrupt){
+      const row=document.createElement('div');
+      row.className='pl-cards';
+      for(const c of hand){
+        const canUse=!!(activeRollCardCtx&&activeRollCardCtx.player===p&&c.trigger==='proactive'&&isProactiveCardEligibleNow(p,c));
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.className='hcard'+(c.trigger==='reactive'?' reactive':'')+(canUse?' usable':'');
+        btn.innerHTML=`<span class="hc-ic">${c.icon||'🃏'}</span><span>${escHtml(c.shortTitle||c.title)}</span>`;
+        btn.title=c.title+': '+c.desc+(canUse?' (Kullanmak için tıkla)':(c.trigger==='reactive'?' (Gerektiğinde otomatik sorulur)':' (Kendi turunda zar atmadan önce kullanılır)'));
+        if(canUse){
+          btn.onclick=e=>{
+            e.stopPropagation();
+            activeRollCardCtx?.onUseCard(c);
+          };
+        }
+        row.appendChild(btn);
+      }
+      d.appendChild(row);
+    }
     box.appendChild(d);
   });
   if(E.player)$('#turnname').innerHTML=`${E.teamMode?teamBadge(E.player.team):''}${escHtml(E.player.name)}`;
@@ -1611,7 +1653,7 @@ async function onChanged(){
   refreshQueue=refreshQueue.then(async()=>{
     for(const t of tiles){
       const st=E.board.tiles[t.i];
-      if(st.owner!==t.state.owner||st.level!==t.state.level||st.festival!==t.state.festival)await refreshTile(t);
+      if(st.owner!==t.state.owner||st.level!==t.state.level||st.festival!==t.state.festival||(st.bonusMult||1)!==(t.state.bonusMult||1))await refreshTile(t);
     }
     refreshAllTileTextures();
   }).catch(e=>console.error(e));
@@ -1653,12 +1695,13 @@ function dismissEventCard(){
 function eventCardStyle(ev){
   const t=ev.tile;
   if(ev.type==='ChanceCard')return {band:'#c93628',eyebrow:'ŞANS KARTI',title:ev.extra||ev.title.replace(/^ŞANS:\s*/i,''),icon:'<img src="assets/ui/chance_card_art.png" alt="">',chance:true};
+  if(ev.type==='CardUsed')return {band:'#6d28d9',eyebrow:ev.extra||'ÖZEL KART',title:ev.title||'Kart Kullanıldı',icon:'<span class="ev-em">🃏</span>'};
   if(ev.type==='Bankrupt')return {band:'#6b1d2f',eyebrow:'OYUNCU ELENDİ',title:'İFLAS!',icon:'<span class="ev-em">💀</span>'};
   if(ev.type==='RentPaid'){
     const g=t&&GROUPS[t.group];const th=thumbFor(t);
     return {band:g?.c||'#b53720',eyebrow:`${g?g.n.toUpperCase()+' · ':''}${t?.name||'KİRA'}`,title:'Kira Ödendi',icon:th?`<img src="${th}" alt="">`:'<img src="assets/ui/coin_gold.png" alt="">'};
   }
-  if(ev.type==='TaxPaid')return {band:'#8c7650',eyebrow:'VERGİ DAİRESİ',title:'Varlık Vergisi',icon:'<span class="ev-em">🏛️</span>'};
+  if(ev.type==='TaxPaid')return {band:'#8c7650',eyebrow:ev.extra||'VERGİ DAİRESİ',title:ev.title||'Servet Vergisi (%10)',icon:'<span class="ev-em">🏛️</span>'};
   if(ev.type==='IslandPrison')return {band:'#1f7a6d',eyebrow:'KAYIP ADA',title:ev.title||'Kayıp Ada',icon:'<img src="assets/ui/icon_island.png" alt="">'};
   if(ev.type==='FestivalOrganized'){
     const g=t&&GROUPS[t.group];const th=thumbFor(t);
@@ -1741,6 +1784,8 @@ function showEventCard(ev,msOverride){
 }
 async function showEvent(ev){
   const sid=sessionId;
+  await refreshQueue;
+  if(sid!==sessionId)return;
   const isBuy=ev.type==='PropertyBought';
   const victim=isBuy?P.find(o=>o!==ev.player&&!o.bankrupt&&ev.description.includes(o.name)):null;
   investors?.onEvent(ev,{victim,monopoly:!!(ev.tile?.group&&isMonopoly(E.board,ev.tile.group))});
@@ -1752,7 +1797,7 @@ async function showEvent(ev){
     if(sid!==sessionId)return;
     await sleep(320);
     if(sid!==sessionId)return;
-    if(ev.amount&&ev.player?.mesh)floatText(ev.player,(ev.amount>0?'+':'')+ev.amount,ev.amount>0?'pos':'neg');
+    if(ev.amount&&ev.player?.mesh)floatText(ev.player,(ev.amount>0?'+':'')+money(ev.amount),ev.amount>0?'pos':'neg');
     await showEventCard(ev,2000);
     return;
   }
@@ -1765,7 +1810,7 @@ async function showEvent(ev){
     await sleep(IMPACT_GAP_MS);
     if(sid!==sessionId)return;
   }
-  if(ev.amount&&ev.player?.mesh)floatText(ev.player,(ev.amount>0?'+':'')+ev.amount,ev.amount>0?'pos':'neg');
+  if(ev.amount&&ev.player?.mesh)floatText(ev.player,(ev.amount>0?'+':'')+money(ev.amount),ev.amount>0?'pos':'neg');
   await showEventCard(ev);
 }
 
@@ -1981,7 +2026,7 @@ function renderLedger(){
     const y=yAt(v).toFixed(1);
     const isBase=v===yMin;
     return `<line x1="${ML}" y1="${y}" x2="${ML+PW}" y2="${y}" stroke="currentColor" stroke-opacity="${isBase?.28:.14}" stroke-width="${isBase?1.5:1.1}" ${isBase?'':'stroke-dasharray="4 4"'}/>`+
-      `<text x="${ML-10}" y="${+y+4}" text-anchor="end" font-size="11.5" font-weight="700" fill="currentColor" fill-opacity=".68" font-family="var(--ui)">${v.toLocaleString('tr-TR')} ₺</text>`;
+      `<text x="${ML-10}" y="${+y+4}" text-anchor="end" font-size="11.5" font-weight="700" fill="currentColor" fill-opacity=".68" font-family="var(--ui)">${money(v)}</text>`;
   }).join('');
 
   // X ekseni (uzun oyunda 60+ tur sikismadan akilli aralik)
@@ -2055,7 +2100,7 @@ function renderLedger(){
       <rect width="${labelW}" height="22" rx="6" fill="var(--m-card)" stroke="var(--m-border)" stroke-width="1.5"/>
       <circle cx="10" cy="11" r="4" fill="${it.p.color}" stroke="var(--m-border)" stroke-width="1.1"/>
       <text x="19" y="14.5" font-size="11" font-weight="700" fill="var(--m-text)" font-family="var(--ui)">${shortName(it.p)}</text>
-      <text x="${labelW-7}" y="14.5" text-anchor="end" font-size="11" font-weight="800" fill="var(--m-text)" font-family="var(--ui)">${it.val.toLocaleString('tr-TR')}₺</text>
+      <text x="${labelW-7}" y="14.5" text-anchor="end" font-size="11" font-weight="800" fill="var(--m-text)" font-family="var(--ui)">${money(it.val)}</text>
     </g>`;
     return leader+dot+pill;
   }).join('');
@@ -2111,7 +2156,7 @@ function renderCardDrawer(t){
       const r=rentAtLevel(t,lv,mono,t.festival);
       return `<div class="pt-c-r ${t.level===lv?'cur':''}"><span>${nm}</span><b>${money(r)}</b></div>`;
     }).join('');
-  const buyTxt=t.level===HOTEL_LEVEL?'Devralınamaz 🔒':`Devralma ${money(buyoutCost(t))}`;
+  const buyTxt=(t.type==='SpecialCity'||t.level===HOTEL_LEVEL)?'Devralınamaz 🔒':`Devralma ${money(buyoutCost(t))}`;
   return `<div class="pt-c-drawer">${rows}<div class="pt-c-foot"><span>${buyTxt}</span><button type="button" class="pt-c-loc" data-focus="${t.index}">📍 Göster</button></div></div>`;
 }
 
@@ -2130,7 +2175,7 @@ function renderPortfolio(){
         return `<div class="pt-card ${isOpen?'open':''}" data-tile="${t.index}">
           <div class="pt-c-band" style="background:${g.c}">
             <span class="pt-c-name">${escHtml(t.name)}</span>
-            <span class="pt-c-badges">${mono?'<span class="pt-c-mono" title="Tekel 2×">★</span>':''}${t.festival>1?`<span class="pt-c-fest">${t.festival}×</span>`:''}</span>
+            <span class="pt-c-badges">${(t.bonusMult||1)>1?'<span class="pt-c-fest" title="Kira 2× Kartı">⚡2×</span>':''}${mono?'<span class="pt-c-mono" title="Tekel 2×">★</span>':''}${t.festival>1?`<span class="pt-c-fest">${t.festival}×</span>`:''}</span>
           </div>
           <div class="pt-c-main">
             ${th?`<img class="pt-c-img" src="${th}" alt="${escHtml(t.name)}">`:''}
@@ -2514,29 +2559,81 @@ addEventListener('keydown',e=>{
 
 /* ------------------------------------------------------ Motor baglantilari */
 let timerInt=null;
-function waitHumanRoll(label){
+function buildProactiveCardPickCfg(p,card){
+  if(card.key==='free_house'){
+    return {
+      opts:eligibleFreeHouseCities(E.board,p),
+      eyebrow:`🏠 BEDAVA 1 EV · ${escHtml(shortName(p))}`,
+      title:'Ücretsiz ev dikilecek şehri seç',
+      sub:'Parlayan şehirlerinden birine tıkla (ücretsiz +1 seviye) veya Vazgeç ile iptal et.',
+      glowColor:'#4ade80',
+      allowSkip:true,
+      skipLabel:'Vazgeç',
+      tipFn:st=>`<b>🏠 ${escHtml(st.name)}</b><br>${LEVEL_NAMES[st.level]} → <b>${LEVEL_NAMES[st.level+1]}</b> · Ücretsiz`,
+    };
+  }
+  if(card.key==='rent_double'){
+    return {
+      opts:eligibleRentDoubleCities(E.board,p),
+      eyebrow:`⚡ KİRA 2× KARTI · ${escHtml(shortName(p))}`,
+      title:'Kirasını 2× yapacağın mülkü seç',
+      sub:'Parlayan mülklerinden birine tıkla (bir sonraki rakip kirası 2×) veya Vazgeç ile iptal et.',
+      glowColor:'#c084fc',
+      allowSkip:true,
+      skipLabel:'Vazgeç',
+      tipFn:st=>`<b>⚡ ${escHtml(st.name)}</b><br>Kira ${money(calcRent(E.board,st))} → <b>${money(calcRent(E.board,st)*2)}</b> (tek kullanım)`,
+    };
+  }
+  return null;
+}
+function waitHumanRoll(label,p=null,canUseCards=false){
   const sid=sessionId;
   return new Promise(res=>{
-    let settled=false;
+    let settled=false,pickingCard=false;
     const b=$('#rollbtn');b.disabled=false;$('#turnsub').textContent=label;
     sfx('turnBell');const tb=$('#timer');tb.classList.remove('hidden');let lastTick=99;const bar=tb.firstElementChild;
     const DUR=15000;let remain=DUR,prev=performance.now();
-    const done=()=>{
+    const done=(val=null)=>{
       if(settled)return;settled=true;
+      if(activeRollCardCtx?.player===p)activeRollCardCtx=null;
       unsub();clearInterval(timerInt);b.disabled=true;tb.classList.add('hidden');
-      b.onclick=null;removeEventListener('keydown',key);$('#turnsub').textContent='Sıra';res();
+      b.onclick=null;removeEventListener('keydown',key);$('#turnsub').textContent='Sıra';
+      renderPlayers();
+      res(val);
     };
-    const unsub=onSessionAbort(done);
-    const key=e=>{if(e.code==='Space'&&!isAnyModalOpen()&&!paused){e.preventDefault();done()}};
-    addEventListener('keydown',key);b.onclick=()=>{if(!paused)done()};
+    const onUseCard=async card=>{
+      if(settled||pickingCard||paused)return;
+      if(card.key==='free_flight'){
+        done({useCard:{uid:card.uid,tileIndex:null}});
+        return;
+      }
+      const cfg=buildProactiveCardPickCfg(p,card);
+      if(!cfg||!cfg.opts.length)return;
+      pickingCard=true;b.disabled=true;
+      const chosen=await pickTileOnBoard(p,cfg.opts,{...cfg,fallbackVal:null});
+      pickingCard=false;
+      if(settled||sid!==sessionId)return;
+      if(chosen!==null&&chosen!==undefined){
+        done({useCard:{uid:card.uid,tileIndex:chosen}});
+      }else{
+        b.disabled=false;prev=performance.now();renderPlayers();
+      }
+    };
+    if(canUseCards&&p){
+      activeRollCardCtx={player:p,onUseCard};
+      renderPlayers();
+    }
+    const unsub=onSessionAbort(()=>{cancelFlightPick(null);done(null)});
+    const key=e=>{if(e.code==='Space'&&!isAnyModalOpen()&&!paused&&!pickingCard&&!flightPick?.active){e.preventDefault();done(null)}};
+    addEventListener('keydown',key);b.onclick=()=>{if(!paused&&!pickingCard)done(null)};
     timerInt=setInterval(()=>{
-      if(sid!==sessionId){done();return}
+      if(sid!==sessionId){done(null);return}
       const now=performance.now(),dt=now-prev;prev=now;
-      if(paused||isAnyModalOpen())return;
+      if(paused||isAnyModalOpen()||pickingCard||flightPick?.active)return;
       remain=Math.max(0,remain-dt);
       const k=remain/DUR;bar.style.width=(k*100)+'%';
       const sl=Math.ceil(remain/1000);if(sl<=5&&sl!==lastTick&&sl>0){lastTick=sl;sfx('tick')}
-      if(remain<=0)done();
+      if(remain<=0)done(null);
     },50);
   });
 }
@@ -2557,19 +2654,22 @@ async function choosePlace(p,t){
   if(act&&!inMenu)director.set(true);
   return picked;
 }
-/* ---- 3B tahtadan ucus hedefi secimi (offline + online) ---- */
+/* ---- 3B tahtadan kare secimi (ucus, baslangic insa hakki, kart hedefi — offline + online) ---- */
 let flightPick=null;
 function cancelFlightPick(val=null){if(flightPick?.cancel)flightPick.cancel(val)}
-function flightTileStatus(t,p){
-  const passTag=flightPassesStart(t.index)?` · +${START_BONUS} ₺ maaş`:'';
-  if(t.type==='Start')return `Başlangıç karesi (+${START_BONUS} ₺ maaş)`;
+function flightTileStatus(t,p,fromPos=AIRPORT){
+  const passTag=flightPassesStartFrom(fromPos,t.index)?` · +${money(START_BONUS)} maaş`:'';
+  if(t.type==='Start')return `Başlangıç karesi (+${money(START_BONUS)} maaş)`;
   if(t.owner===null)return `${GROUPS[t.group].n} · Boş · ${money(t.land)}${passTag}`;
   if(t.owner===p.id)return `${GROUPS[t.group].n} · Senin (${LEVEL_NAMES[t.level]})${passTag}`;
   return `${GROUPS[t.group].n}${passTag}`;
 }
-function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
+function pickTileOnBoard(p,opts,{
+  eyebrow='',title='Kare seç',sub='',glowColor='#ffd84d',
+  tipFn=null,allowSkip=false,skipLabel='Atla',timeoutMs=0,fallbackVal=null
+}={}){
   cancelFlightPick(null);
-  if(!opts?.length)return Promise.resolve(fallbackVal??0);
+  if(!opts?.length)return Promise.resolve(fallbackVal);
   if($('#port').classList.contains('show'))togglePortfolio(false);
   if($('#ledger').classList.contains('show'))toggleLedger(false);
   dismissEventCard();
@@ -2593,7 +2693,7 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
   for(const t of tiles){
     const geo=new THREE.PlaneGeometry(t.w-.08,t.l-.08).rotateX(-Math.PI/2);
     if(eligible.has(t.i)){
-      const mt=new THREE.MeshBasicMaterial({color:'#ffd84d',transparent:true,opacity:.38,depthWrite:false});
+      const mt=new THREE.MeshBasicMaterial({color:glowColor,transparent:true,opacity:.42,depthWrite:false});
       const m=new THREE.Mesh(geo,mt);m.position.y=TOPY+.024;m.renderOrder=6;
       t.group.add(m);glowOverlays.push({t,m,mt});glowMap.set(t.i,mt);
     }else{
@@ -2604,10 +2704,8 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
   }
 
   const bar=$('#flightBar'),tip=$('#tip');
-  const setBar=(sub='',sec=null)=>{
-    bar.innerHTML=`<div class="fb-row"><div class="eyebrow">✈️ VIP UÇUŞ · ${escHtml(shortName(p))}</div>${sec!==null?`<span class="fb-tm">${sec} sn</span>`:''}</div><h3>Uçacağın kareyi seç</h3><p>${sub||'Parlayan boş karelerden, geliştirebileceğin şehirlerinden veya Başlangıç\'tan birine tıkla.'}</p>`;
-  };
-  setBar('',timeoutMs>0?Math.ceil(timeoutMs/1000):null);
+  const sec0=timeoutMs>0?Math.ceil(timeoutMs/1000):null;
+  bar.innerHTML=`<div class="fb-row"><div class="eyebrow">${eyebrow}</div>${sec0!==null?`<span class="fb-tm">${sec0} sn</span>`:''}</div><h3>${escHtml(title)}</h3><p>${escHtml(sub)}</p>${allowSkip?`<button type="button" class="fb-skip" id="fbSkipBtn">${escHtml(skipLabel)}</button>`:''}`;
   bar.classList.remove('hidden');
 
   return new Promise(res=>{
@@ -2622,13 +2720,13 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
       return hit?hit.object.userData.tile:null;
     };
     const setHover=(idx,e)=>{
-      if(hoverIdx!==null&&glowMap.has(hoverIdx))glowMap.get(hoverIdx).color.set('#ffd84d');
+      if(hoverIdx!==null&&glowMap.has(hoverIdx))glowMap.get(hoverIdx).color.set(glowColor);
       hoverIdx=(idx!==null&&eligible.has(idx))?idx:null;
       if(hoverIdx!==null){
         glowMap.get(hoverIdx).color.set('#4ce6ff');
         dom.style.cursor='pointer';
         const st=E.board.tile(hoverIdx);
-        tip.innerHTML=`<b>✈️ ${escHtml(st.name)}</b><br>${escHtml(flightTileStatus(st,p))}`;
+        tip.innerHTML=tipFn?tipFn(st):`<b>${escHtml(st.name)}</b>`;
         tip.style.display='block';
         if(e){tip.style.left=Math.min(e.clientX+16,innerWidth-260)+'px';tip.style.top=(e.clientY+16)+'px'}
       }else{
@@ -2642,11 +2740,14 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
       if(settled||!down||e.pointerId!==down.id)return;
       const dist=Math.hypot(e.clientX-down.x,e.clientY-down.y);
       down=null;
-      if(dist>8)return; // kamera surukleme tiklama sayilmaz
+      if(dist>8)return;
       const idx=castTile(e);
       if(idx!==null&&eligible.has(idx))finish(idx);
     };
     const onCancelPtr=()=>{down=null};
+    const onKey=e=>{
+      if(allowSkip&&e.code==='Escape'){e.preventDefault();e.stopPropagation();finish(null)}
+    };
     const finish=val=>{
       if(settled)return;settled=true;
       clearInterval(tmInt);unsub();
@@ -2654,6 +2755,7 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
       dom.removeEventListener('pointerdown',onDown);
       dom.removeEventListener('pointerup',onUp);
       dom.removeEventListener('pointercancel',onCancelPtr);
+      removeEventListener('keydown',onKey,true);
       dom.style.cursor='';
       tip.style.display='none';
       bar.classList.add('hidden');
@@ -2663,12 +2765,15 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
       syncControlsLock();
       res(val);
     };
+    const skipBtn=bar.querySelector('#fbSkipBtn');
+    if(skipBtn)skipBtn.onclick=()=>finish(null);
     const unsub=onSessionAbort(()=>finish(fallbackVal));
     flightPick={active:true,eligible,glowOverlays,get hoverIdx(){return hoverIdx},cancel:finish,pick:idx=>{if(eligible.has(idx))finish(idx)}};
     dom.addEventListener('pointermove',onMove);
     dom.addEventListener('pointerdown',onDown);
     dom.addEventListener('pointerup',onUp);
     dom.addEventListener('pointercancel',onCancelPtr);
+    if(allowSkip)addEventListener('keydown',onKey,true);
     if(timeoutMs>0){
       const endAt=performance.now()+timeoutMs;
       tmInt=setInterval(()=>{
@@ -2678,15 +2783,63 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
     }
   });
 }
+function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null,fromPos=AIRPORT}={}){
+  return pickTileOnBoard(p,opts,{
+    eyebrow:`✈️ VIP UÇUŞ · ${escHtml(shortName(p))}`,
+    title:'Uçacağın kareyi seç',
+    sub:"Parlayan boş karelerden, geliştirebileceğin şehirlerinden veya Başlangıç'tan birine tıkla.",
+    glowColor:'#ffd84d',
+    tipFn:st=>`<b>✈️ ${escHtml(st.name)}</b><br>${escHtml(flightTileStatus(st,p,fromPos))}`,
+    allowSkip:false,
+    timeoutMs,
+    fallbackVal,
+  });
+}
+function pickStartBuildOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
+  return pickTileOnBoard(p,opts,{
+    eyebrow:`🏗️ BAŞLANGIÇ İNŞA HAKKI · ${escHtml(shortName(p))}`,
+    title:'Geliştireceğin şehri seç',
+    sub:'Parlayan şehirlerinden birine +1 ev/otel dikmek için tıkla (normal ücretle) ya da Atla.',
+    glowColor:'#4ade80',
+    tipFn:st=>{
+      const cost=upgradeCost(st,st.level+1);
+      return `<b>🏗️ ${escHtml(st.name)}</b><br>${LEVEL_NAMES[st.level]} → <b>${LEVEL_NAMES[st.level+1]}</b> · ${money(cost)}`;
+    },
+    allowSkip:true,
+    skipLabel:'Atla',
+    timeoutMs,
+    fallbackVal,
+  });
+}
+function buildUseCardPromptHtml(p,card,ctx){
+  let body='';
+  if(ctx.kind==='rent_shield'){
+    const ow=ctx.owner?shortName(ctx.owner):(ctx.ownerId?shortName(E.byId(ctx.ownerId)||{name:'Rakip'}):'Rakip');
+    const tName=ctx.tile?.name||'Mülk';
+    body=`<div class="debt-banner"><span>Ödenecek kira (${escHtml(tName)})</span><b>${money(ctx.rent||0)}</b></div>
+      <div class="note" style="padding-top:8px"><b>${escHtml(ow)}</b> mülküne bastın. <b>${escHtml(card.title)}</b> kartını kullanırsan bu kirayı ödemeden geçersin!</div>`;
+  }else if(ctx.kind==='tax_waiver'){
+    body=`<div class="debt-banner"><span>%10 Servet Vergisi</span><b>${money(ctx.tax||0)}</b></div>
+      <div class="note" style="padding-top:8px">Nakit ${money(ctx.cash||0)} + Mülk ${money(ctx.propVal||0)} = <b>${money(ctx.wealth||0)}</b> servet. <b>${escHtml(card.title)}</b> kartını kullanırsan vergiden tamamen muaf olursun!</div>`;
+  }else{
+    body=`<div class="note" style="padding-top:10px">${escHtml(card.desc||'Bu kartı kullanmak ister misin?')}</div>`;
+  }
+  return `<div class="deed"><div class="deed-band" style="background:#6d28d9"><div class="deed-band-l"><div class="eyebrow">${card.icon||'🃏'} SAKLANABİLİR KART · ${escHtml(shortName(p))}</div><h2>${escHtml(card.title)}</h2></div></div>
+    ${body}
+    <div class="deed-foot"><button class="btn ghost" data-v="no">Sakla (Öde)</button><button class="btn" data-v="yes">${card.icon||'🃏'} Kartı Kullan</button></div></div>`;
+}
 
 function bindEngineHooks(eng,sid){
   eng.h.log=m=>{if(sid===sessionId)log(m)};
   eng.h.changed=()=>{if(sid===sessionId)onChanged()};
-  eng.h.rollDice=async(p,{island})=>{
+  eng.h.rollDice=async(p,{island,canUseCards}={})=>{
     await waitIfPaused();if(sid!==sessionId||!p.mesh)return [1,2];
     renderPlayers();director.cut('hero',p.mesh);
     const lbl=island?`${humanCount()>1?shortName(p)+' · ':''}Adadan çıkmak için zar at`:`${humanCount()>1?shortName(p)+' · ':''}Sıra sende`;
-    if(!p.isBot)await waitHumanRoll(lbl);else await sleep(650);
+    if(!p.isBot){
+      const act=await waitHumanRoll(lbl,p,!!canUseCards&&!island);
+      if(act&&act.useCard)return act;
+    }else await sleep(500);
     await waitIfPaused();if(sid!==sessionId||!p.mesh)return [1,2];
     const a=rnd6(),b=rnd6();$('#dicetxt').textContent='';play(p,'Roll_Dice',{once:true});await sleep(650);if(sid!==sessionId)return [a,b];
     director.cut('dice',null);await throwDice(a,b);if(sid!==sessionId)return [a,b];
@@ -2733,7 +2886,7 @@ function bindEngineHooks(eng,sid){
     }
     if(sid===sessionId&&p.mesh)burst(p.mesh.position,'#ffd54a',10);
   };
-  eng.h.passedStart=async(p,b)=>{if(sid!==sessionId||!p.mesh)return;floatText(p,'+'+b+' ₺','pos');sfx('coinGain');sfx('fanfare');emote(p,'happy');investors?.onEvent({player:p,type:'PassedStart',amount:b})};
+  eng.h.passedStart=async(p,b)=>{if(sid!==sessionId||!p.mesh)return;floatText(p,'+'+money(b),'pos');sfx('coinGain');sfx('fanfare');emote(p,'happy');investors?.onEvent({player:p,type:'PassedStart',amount:b})};
   eng.h.event=async ev=>{await waitIfPaused();if(sid!==sessionId||!ev.player?.mesh)return;return showEvent(ev)};
   eng.h.bankrupt=async(p)=>{
     if(sid!==sessionId||!p.mesh)return;
@@ -2755,33 +2908,43 @@ function bindEngineHooks(eng,sid){
       else if(allyCnt>0)allyHint=` 🤝 Takımının bu grupta ${allyCnt} mülkü var.`;
     }
     const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-      <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:''}${allyHint}</div>
+      <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:' 🔒 Tatil yerleri rakipler tarafından devralınamaz.'}${allyHint}</div>
       <div class="deed-foot"><button class="btn ghost" data-v="no">Geç</button><button class="btn" data-v="yes">Satın al · ${money(t.land)}</button></div></div>`,'no');
     if(v==='yes')await choosePlace(p,t);
     return v==='yes'};
-  eng.h.upgrade=async(p,t,maxLv=maxBuildLevel(t))=>{
-    const cap=Math.min(maxBuildLevel(t),maxLv);
+  eng.h.upgrade=async(p,t,maxLv=maxBuildLevel(t,p))=>{
+    const cap=Math.min(maxBuildLevel(t,p),maxLv);
     const opts=[];for(let l=t.level+1;l<=cap;l++){const c=upgradeCost(t,l);if(p.cash>=c)opts.push([l,c])}
     if(!opts.length)return t.level;
     const isHotelStep=t.level===MAX_HOUSES;
-    const note=isHotelStep
-      ?'4 evin hazır! Bu ziyarette <b>Otel</b> kurabilirsin; otel en yüksek kiradır ve rakipler tarafından devralınamaz.'
-      :(t.level===0
-        ?'Arsa hazır! Hemen <b>1–4 ev</b> dikebilir veya <b>Dikme</b> ile boş bırakabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'
-        :'Bu ziyarette paran yettiğince en fazla <b>4 eve</b> çıkabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.');
+    const isFirstLap=(p.laps||0)<1;
+    const note=isFirstLap
+      ?'<b>İlk tur kuralı:</b> Başlangıçtan ilk kez geçene kadar her şehre en fazla <b>1 ev</b> dikebilirsin.'
+      :(isHotelStep
+        ?'4 evin hazır! Bu ziyarette <b>Otel</b> kurabilirsin; otel en yüksek kiradır ve rakipler tarafından devralınamaz.'
+        :(t.level===0
+          ?'Arsa hazır! Hemen <b>1–4 ev</b> dikebilir veya <b>Dikme</b> ile boş bırakabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'
+          :'Bu ziyarette paran yettiğince en fazla <b>4 eve</b> çıkabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'));
     const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
       <div class="note">${note}</div>
       <div class="deed-foot"><button class="btn ghost" data-v="${t.level}">${isHotelStep?'Geç':'Dikme'}</button>${opts.map(([l,c])=>`<button class="btn" data-v="${l}">${LEVEL_NAMES[l]} · ${money(c)}</button>`).join('')}</div></div>`,String(t.level));
     const parsed=Number(v);return Number.isFinite(parsed)?parsed:t.level};
+  eng.h.startBuildPick=async(p,eligible)=>{
+    return await pickStartBuildOnBoard(p,eligible,{fallbackVal:null});
+  };
+  eng.h.useCardPrompt=async(p,card,ctx)=>{
+    const v=await modal(buildUseCardPromptHtml(p,card,ctx),'no');
+    return v==='yes';
+  };
   eng.h.buyout=async(p,t,cost)=>{
     const owner=eng.byId(t.owner);
     const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-      <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 2 katına (${money(cost)}) devralabilirsin.</div>
+      <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 1,5 katına (${money(cost)}) devralabilirsin.</div>
       <div class="deed-foot"><button class="btn ghost" data-v="no">Vazgeç</button><button class="btn" data-v="yes">Devral · ${money(cost)}</button></div></div>`,'no');
     if(v==='yes')await choosePlace(p,t);
     return v==='yes'};
   eng.h.flight=async(p,opts)=>{
-    const chosen=await pickFlightTileOnBoard(p,opts,{fallbackVal:opts[0]?.index??0});
+    const chosen=await pickFlightTileOnBoard(p,opts,{fallbackVal:opts[0]?.index??0,fromPos:p.pos});
     return chosen??(opts[0]?.index??0);
   };
   eng.h.festivalPick=async(p,owned)=>{
@@ -2794,11 +2957,13 @@ function bindEngineHooks(eng,sid){
       }).join('')}</div><div style="height:12px"></div></div>`,String(sorted[0]?.index??''));
     return eng.board.tile(+v)||sorted[0];
   };
-  eng.h.islandChoice=async(p)=>{
+  eng.h.islandChoice=async(p,info={})=>{
+    const hasCard=!!info.escapeCard;
+    const canBail=info.canBail!==undefined?info.canBail:p.cash>=BAIL_COST;
     const v=await modal(`<div class="deed"><div class="deed-band" style="background:#1f7a6d"><div class="eyebrow">Kayıp Ada · ${escHtml(shortName(p))}</div><h2>Adadan Nasıl Çıkalım?</h2></div>
-      <div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${p.islandTurns} tur</b>. İstersen 100 ₺ feribot kefaleti ödeyip hemen zar atabilir, ya da çift zar deneyebilirsin.</div>
-      <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button><button class="btn" data-v="bail">Kefalet · 100 ₺</button></div></div>`,'roll');
-    return v==='bail';
+      <div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${p.islandTurns} tur</b>. ${hasCard?'<b>Ada Çıkış Kartını</b> ücretsiz kullanabilir, ':''}${canBail?`${money(BAIL_COST)} feribot kefaleti ödeyebilir `:''}ya da çift zar deneyebilirsin.</div>
+      <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button>${canBail?`<button class="btn" data-v="bail">Kefalet · ${money(BAIL_COST)}</button>`:''}${hasCard?'<button class="btn" style="background:#6d28d9" data-v="card">⛵ Çıkış Kartı</button>':''}</div></div>`,'roll');
+    return v;
   };
   eng.h.sellToCover=async(p,needed,creditor)=>{
     const mine=eng.owned(p).filter(purchasable).sort((a,b)=>sellValue(a)-sellValue(b));
@@ -2841,7 +3006,7 @@ function renderWinChart(){
   for(let v=yMin;v<=yMax+.5;v+=step){
     const y=yAt(v).toFixed(1);
     grid+=`<line x1="${ML}" y1="${y}" x2="${ML+PW}" y2="${y}" stroke="#2b1d14" stroke-opacity=".16" stroke-dasharray="3 3"/>`+
-      `<text x="${ML-6}" y="${+y+3.5}" text-anchor="end" font-size="10" font-weight="700" fill="#6f5b46" font-family="Rubik,sans-serif">${Math.round(v).toLocaleString('tr-TR')}₺</text>`;
+      `<text x="${ML-6}" y="${+y+3.5}" text-anchor="end" font-size="10" font-weight="700" fill="#6f5b46" font-family="Rubik,sans-serif">${money(v)}</text>`;
   }
   const xIdxs=pts.length<=1?[0]:[0,Math.floor((pts.length-1)/2),pts.length-1].filter((v,i,a)=>a.indexOf(v)===i);
   for(const i of xIdxs){
@@ -3017,7 +3182,7 @@ document.addEventListener('click',e=>{if(e.target.closest('button'))sfx('click')
 const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
 renderer.domElement.addEventListener('pointermove',e=>{
   if(flightPick?.active)return;
-  if(inMenu||paused||director.on||isAnyModalOpen()){$('#tip').style.display='none';return}
+  if(inMenu||paused||director.on||isAnyModalOpen()||flightPick?.active){$('#tip').style.display='none';return}
   mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mouse,camera);
   const hit=ray.intersectObjects(tileTops)[0],tip=$('#tip');
   if(!hit){tip.style.display='none';return}
@@ -3025,7 +3190,8 @@ renderer.domElement.addEventListener('pointermove',e=>{
   if(purchasable(st)){h+=`<br>${GROUPS[st.group].n} · arsa ${money(st.land)}`;
     if(st.owner!==null){
       const ow=E.byId(st.owner);
-      h+=`<br>Sahip: ${E.teamMode?teamBadge(ow.team):''}${escHtml(ow.name)}${E.teamMode&&ow.team?` (${TEAMS[ow.team].name})`:''}<br>${LEVEL_NAMES[st.level]} · kira ${money(calcRent(E.board,st))}${st.festival>1?` (festival ${st.festival}x)`:''}`;
+      h+=`<br>Sahip: ${E.teamMode?teamBadge(ow.team):''}${escHtml(ow.name)}${E.teamMode&&ow.team?` (${TEAMS[ow.team].name})`:''}<br>${st.type==='SpecialCity'?'Tatil Yeri':LEVEL_NAMES[st.level]} · kira ${money(calcRent(E.board,st))}${st.festival>1?` (festival ${st.festival}x)`:''}${(st.bonusMult||1)>1?' · ⚡ 2× Kart':''}`;
+      if(st.type==='SpecialCity')h+=`<br>🔒 Tatil yeri devralınamaz`;
       if(E.teamMode&&E.player&&ow.id!==E.player.id&&sameSide(E.board,ow.id,E.player.id))h+=`<br>🤝 Ortak mülkü (kira yok)`;
       if(isMonopoly(E.board,st.group))h+=`<br>★ ${E.teamMode?'Takım Tekeli':'Tekel'} (boş arsa 2×)`;
     }
@@ -3458,6 +3624,7 @@ async function applyServerSnapshot(snap,{animate=false,snapPawns=false}={}){
   P.forEach((p,i)=>{
     const sp=snap.engine.players[i];if(!sp)return;
     p.isBot=!!sp.isBot;p.origIsBot=!!sp.origIsBot;
+    p.cardCount=sp.cardCount??(Array.isArray(sp.cards)?sp.cards.length:0);
     if(p.mesh){
       p.mesh.visible=!p.bankrupt;
       if(snapPawns||(online.movingPlayerId!==p.id&&p.vis!==p.pos)){
@@ -3475,7 +3642,7 @@ async function applyServerSnapshot(snap,{animate=false,snapPawns=false}={}){
   P.forEach((_,i)=>updateTray(i));
   for(const t of tiles){
     const st=E.board.tiles[t.i];
-    if(st.owner!==t.state.owner||st.level!==t.state.level||st.festival!==t.state.festival){
+    if(st.owner!==t.state.owner||st.level!==t.state.level||st.festival!==t.state.festival||(st.bonusMult||1)!==(t.state.bonusMult||1)){
       await refreshTile(t,animate);
     }
   }
@@ -3550,10 +3717,11 @@ function enqueueOnlineAnim(fn){
   return online.animQueue;
 }
 
-function waitOnlineRoll(decisionId,island,timeoutMs){
+function waitOnlineRoll(decisionId,island,timeoutMs,canUseCards=false){
   const sid=sessionId;
   online.decisionAbort?.();
-  let settled=false;
+  let settled=false,pickingCard=false;
+  const p=E.players[online.seatIndex]||null;
   const b=$('#rollbtn');b.disabled=false;
   $('#turnsub').textContent=island?'Adadan çıkmak için zar at':'Sıra sende';
   sfx('turnBell');
@@ -3563,18 +3731,47 @@ function waitOnlineRoll(decisionId,island,timeoutMs){
   let remain=dur,prev=performance.now();
   const cleanup=()=>{
     if(settled)return;settled=true;
+    if(activeRollCardCtx?.player===p)activeRollCardCtx=null;
+    cancelFlightPick(null);
     clearInterval(timerInt);b.disabled=true;tb.classList.add('hidden');
     b.onclick=null;removeEventListener('keydown',key);
     $('#turnsub').textContent='Sıra';
     if(online.decisionAbort===cleanup)online.decisionAbort=null;
+    renderPlayers();
   };
   const submit=()=>{
-    if(settled)return;
+    if(settled||pickingCard)return;
     cleanup();
     online.pendingDecisionId=null;
     online.net?.sendIntent(decisionId,'roll',{});
   };
-  const key=e=>{if(e.code==='Space'&&!isAnyModalOpen()){e.preventDefault();submit()}};
+  const onUseCard=async card=>{
+    if(settled||pickingCard||online.pendingDecisionId!==decisionId)return;
+    if(card.key==='free_flight'){
+      cleanup();
+      online.pendingDecisionId=null;
+      online.net?.sendIntent(decisionId,'use_card',{cardUid:card.uid});
+      return;
+    }
+    const cfg=buildProactiveCardPickCfg(p,card);
+    if(!cfg||!cfg.opts.length)return;
+    pickingCard=true;b.disabled=true;
+    const chosen=await pickTileOnBoard(p,cfg.opts,{...cfg,timeoutMs:Math.max(1000,remain),fallbackVal:null});
+    pickingCard=false;
+    if(settled||sid!==sessionId||online.pendingDecisionId!==decisionId)return;
+    if(chosen!==null&&chosen!==undefined){
+      cleanup();
+      online.pendingDecisionId=null;
+      online.net?.sendIntent(decisionId,'use_card',{cardUid:card.uid,tileIndex:chosen});
+    }else{
+      b.disabled=false;renderPlayers();
+    }
+  };
+  if(canUseCards&&!island&&p){
+    activeRollCardCtx={player:p,onUseCard};
+    renderPlayers();
+  }
+  const key=e=>{if(e.code==='Space'&&!isAnyModalOpen()&&!pickingCard&&!flightPick?.active){e.preventDefault();submit()}};
   addEventListener('keydown',key);
   b.onclick=submit;
   online.decisionAbort=cleanup;
@@ -3622,7 +3819,7 @@ function handleOnlineDecisionPrompt(msg){
 
     if(msg.kind==='roll'){
       renderPlayers();
-      waitOnlineRoll(msg.decisionId,!!msg.island,msg.timeoutMs);
+      waitOnlineRoll(msg.decisionId,!!msg.island,msg.timeoutMs,!!msg.canUseCards);
       return;
     }
     if(msg.kind==='buy'){
@@ -3635,7 +3832,7 @@ function handleOnlineDecisionPrompt(msg){
         else if(allyCnt>0)allyHint=` 🤝 Takımının bu grupta ${allyCnt} mülkü var.`;
       }
       const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-        <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:''}${allyHint}</div>
+        <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:' 🔒 Tatil yerleri rakipler tarafından devralınamaz.'}${allyHint}</div>
         <div class="deed-foot"><button class="btn ghost" data-v="no">Geç</button><button class="btn" data-v="yes">Satın al · ${money(t.land)}</button></div></div>`);
       if(v===null||online.pendingDecisionId!==msg.decisionId)return;
       let slot=null;
@@ -3658,14 +3855,17 @@ function handleOnlineDecisionPrompt(msg){
     }
     if(msg.kind==='upgrade'){
       const t=E.board.tile(msg.tileIndex);
-      const cap=Math.min(maxBuildLevel(t),Number.isInteger(msg.maxLevel)?msg.maxLevel:maxBuildLevel(t));
+      const cap=Math.min(maxBuildLevel(t,p),Number.isInteger(msg.maxLevel)?msg.maxLevel:maxBuildLevel(t,p));
       const opts=[];for(let l=t.level+1;l<=cap;l++){const c=upgradeCost(t,l);if(p.cash>=c)opts.push([l,c])}
       const isHotelStep=t.level===MAX_HOUSES;
-      const note=isHotelStep
-        ?'4 evin hazır! Bu ziyarette <b>Otel</b> kurabilirsin; otel en yüksek kiradır ve rakipler tarafından devralınamaz.'
-        :(t.level===0
-          ?'Arsa hazır! Hemen <b>1–4 ev</b> dikebilir veya <b>Dikme</b> ile boş bırakabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'
-          :'Bu ziyarette paran yettiğince en fazla <b>4 eve</b> çıkabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.');
+      const isFirstLap=(msg.laps??p.laps??0)<1;
+      const note=isFirstLap
+        ?'<b>İlk tur kuralı:</b> Başlangıçtan ilk kez geçene kadar her şehre en fazla <b>1 ev</b> dikebilirsin.'
+        :(isHotelStep
+          ?'4 evin hazır! Bu ziyarette <b>Otel</b> kurabilirsin; otel en yüksek kiradır ve rakipler tarafından devralınamaz.'
+          :(t.level===0
+            ?'Arsa hazır! Hemen <b>1–4 ev</b> dikebilir veya <b>Dikme</b> ile boş bırakabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'
+            :'Bu ziyarette paran yettiğince en fazla <b>4 eve</b> çıkabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'));
       const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
         <div class="note">${note}</div>
         <div class="deed-foot"><button class="btn ghost" data-v="${t.level}">${isHotelStep?'Geç':'Dikme'}</button>${opts.map(([l,c])=>`<button class="btn" data-v="${l}">${LEVEL_NAMES[l]} · ${money(c)}</button>`).join('')}</div></div>`);
@@ -3674,10 +3874,32 @@ function handleOnlineDecisionPrompt(msg){
       online.net?.sendIntent(msg.decisionId,'upgrade',{level:+v});
       return;
     }
+    if(msg.kind==='start_build'){
+      const opts=(msg.options||[]).map(i=>E.board.tile(i)).filter(Boolean);
+      online.decisionAbort?.();
+      const abort=()=>cancelFlightPick(undefined);
+      online.decisionAbort=abort;
+      const chosen=await pickStartBuildOnBoard(p,opts,{timeoutMs:msg.timeoutMs||45000,fallbackVal:undefined});
+      if(online.decisionAbort===abort)online.decisionAbort=null;
+      if(chosen===undefined||online.pendingDecisionId!==msg.decisionId)return;
+      online.pendingDecisionId=null;
+      online.net?.sendIntent(msg.decisionId,'start_build',{tileIndex:chosen});
+      return;
+    }
+    if(msg.kind==='use_card_prompt'){
+      const tile=msg.tileIndex!==null&&msg.tileIndex!==undefined?E.board.tile(msg.tileIndex):null;
+      const v=await onlineModal(buildUseCardPromptHtml(p,msg.card||{title:'Kart'},{
+        kind:msg.cardKind,tile,rent:msg.rent,tax:msg.tax,cash:msg.cash,propVal:msg.propVal,wealth:msg.wealth,ownerId:msg.ownerId,
+      }));
+      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      online.pendingDecisionId=null;
+      online.net?.sendIntent(msg.decisionId,'use_card_prompt',{use:v==='yes'});
+      return;
+    }
     if(msg.kind==='buyout'){
       const t=E.board.tile(msg.tileIndex),owner=E.byId(t.owner),cost=msg.cost??buyoutCost(t);
       const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-        <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 2 katına (${money(cost)}) devralabilirsin.</div>
+        <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 1,5 katına (${money(cost)}) devralabilirsin.</div>
         <div class="deed-foot"><button class="btn ghost" data-v="no">Vazgeç</button><button class="btn" data-v="yes">Devral · ${money(cost)}</button></div></div>`);
       if(v===null||online.pendingDecisionId!==msg.decisionId)return;
       online.pendingDecisionId=null;
@@ -3689,7 +3911,7 @@ function handleOnlineDecisionPrompt(msg){
       online.decisionAbort?.();
       const abort=()=>cancelFlightPick(null);
       online.decisionAbort=abort;
-      const chosen=await pickFlightTileOnBoard(p,opts,{timeoutMs:msg.timeoutMs||45000,fallbackVal:null});
+      const chosen=await pickFlightTileOnBoard(p,opts,{timeoutMs:msg.timeoutMs||45000,fallbackVal:null,fromPos:msg.fromPos??p.pos});
       if(online.decisionAbort===abort)online.decisionAbort=null;
       if(chosen===null||online.pendingDecisionId!==msg.decisionId)return;
       online.pendingDecisionId=null;
@@ -3710,12 +3932,14 @@ function handleOnlineDecisionPrompt(msg){
       return;
     }
     if(msg.kind==='island'){
+      const hasCard=!!msg.hasEscapeCard;
+      const canBail=msg.canBail!==undefined?!!msg.canBail:p.cash>=BAIL_COST;
       const v=await onlineModal(`<div class="deed"><div class="deed-band" style="background:#1f7a6d"><div class="eyebrow">Kayıp Ada · ${escHtml(shortName(p))}</div><h2>Adadan Nasıl Çıkalım?</h2></div>
-        <div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${msg.islandTurns??p.islandTurns} tur</b>. İstersen 100 ₺ feribot kefaleti ödeyip hemen zar atabilir, ya da çift zar deneyebilirsin.</div>
-        <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button><button class="btn" data-v="bail">Kefalet · 100 ₺</button></div></div>`);
+        <div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${msg.islandTurns??p.islandTurns} tur</b>. ${hasCard?'<b>Ada Çıkış Kartını</b> ücretsiz kullanabilir, ':''}${canBail?`${money(BAIL_COST)} feribot kefaleti ödeyebilir `:''}ya da çift zar deneyebilirsin.</div>
+        <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button>${canBail?`<button class="btn" data-v="bail">Kefalet · ${money(BAIL_COST)}</button>`:''}${hasCard?'<button class="btn" style="background:#6d28d9" data-v="card">⛵ Çıkış Kartı</button>':''}</div></div>`);
       if(v===null||online.pendingDecisionId!==msg.decisionId)return;
       online.pendingDecisionId=null;
-      online.net?.sendIntent(msg.decisionId,'island',{payBail:v==='bail'});
+      online.net?.sendIntent(msg.decisionId,'island',{choice:v,payBail:v==='bail'});
       return;
     }
     if(msg.kind==='sell'){
@@ -3815,13 +4039,13 @@ function handleOnlineMessage(msg){
           if(msg.state)await applyServerSnapshot(msg.state,{animate:false});
           const p=E.byId(msg.playerId);if(!p?.mesh)return;
           renderPlayers();director.cut('hero',p.mesh);
-          $('#dicetxt').textContent='';play(p,'Roll_Dice',{once:true});await sleep(500);
+          $('#dicetxt').textContent='';play(p,'Roll_Dice',{once:true});await sleep(650);
           if(sid!==sessionId)return;
           director.cut('dice',null);await throwDice(msg.d1,msg.d2);
           if(sid!==sessionId)return;
           if(msg.isDouble){await director.fx('ÇİFT!',{tone:'mustard',sub:p.name,ms:800});investors?.onEvent({player:p,type:'DoubleDice'})}
           $('#dicetxt').textContent=`${msg.d1} + ${msg.d2}`+(msg.isDouble?' ✦':'');
-          await sleep(300);
+          await sleep(350);
           director.cut('follow',p.mesh);
         }finally{online.net?.sendAnimDone(msg.seq)}
       });
@@ -3838,7 +4062,7 @@ function handleOnlineMessage(msg){
           p.cash+=msg.passStartBonus;
           renderPlayers();updateTray(p.id-1);
           if(p.mesh){
-            floatText(p,'+'+msg.passStartBonus+' ₺','pos');
+            floatText(p,'+'+money(msg.passStartBonus),'pos');
             sfx('coinGain');sfx('fanfare');emote(p,'happy');
             investors?.onEvent({player:p,type:'PassedStart',amount:msg.passStartBonus});
           }
@@ -3855,7 +4079,7 @@ function handleOnlineMessage(msg){
           for(let s=1;s<=msg.steps;s++){
             if(sid!==sessionId||!p.mesh)return;
             const idx=(msg.from+s)%TILE_DEFS.length,other=s<msg.steps&&rivalAt(idx);
-            if(other)await swagger(p,idx,other);else await hopTo(p,idx,walk?0:.4,walk?400:240);
+            if(other)await swagger(p,idx,other);else await hopTo(p,idx,walk?0:.4,walk?420:260);
             if(idx===0)applyPassStart();
           }
           if(sid!==sessionId||!p.mesh)return;
@@ -3873,7 +4097,7 @@ function handleOnlineMessage(msg){
       enqueueOnlineAnim(async()=>{
         if(msg.state)await applyServerSnapshot(msg.state,{animate:false});
         const p=E.byId(msg.playerId);if(!p?.mesh)return;
-        floatText(p,'+'+msg.bonus+' ₺','pos');sfx('coinGain');sfx('fanfare');emote(p,'happy');
+        floatText(p,'+'+money(msg.bonus),'pos');sfx('coinGain');sfx('fanfare');emote(p,'happy');
         investors?.onEvent({player:p,type:'PassedStart',amount:msg.bonus});
       });
       return;
@@ -3891,7 +4115,7 @@ function handleOnlineMessage(msg){
             p.cash+=msg.passStartBonus;
             renderPlayers();updateTray(p.id-1);
             if(p.mesh){
-              floatText(p,'+'+msg.passStartBonus+' ₺','pos');
+              floatText(p,'+'+money(msg.passStartBonus),'pos');
               sfx('coinGain');sfx('fanfare');emote(p,'happy');
               investors?.onEvent({player:p,type:'PassedStart',amount:msg.passStartBonus});
             }
@@ -3905,7 +4129,7 @@ function handleOnlineMessage(msg){
           if(p.vis===AIRPORT&&msg.to!==AIRPORT)await flyPlane(p,msg.to,msg.passStartBonus>0?applyPassStart:null);
           else{
             if(msg.passStartBonus>0)applyPassStart();
-            await hopTo(p,msg.to,2.6,850,false);
+            await hopTo(p,msg.to,2.6,900,false);
           }
           if(sid===sessionId&&p.mesh){applyPassStart();p.pos=msg.to;p.vis=msg.to;burst(p.mesh.position,'#ffd54a',10)}
         }finally{

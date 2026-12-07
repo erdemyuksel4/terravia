@@ -9,11 +9,11 @@ import {initAudio,sfx,toggleMute,isMuted,setSfxVolume,setBgmVolume,setBgmMode,ge
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createDirector} from './action.js?v=4';
 import {createLands,floatBalloon} from './lands.js?v=28';
-import {createInvestors} from './investors.js?v=9';
-import {createMoneySystem} from './money_pile.js?v=1';
-import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=5';
-import {drawHighResTile,drawTerraviaPlaza} from './tiles_art.js?v=2';
-import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,RAID_MAX_SQUAD,RAID_MAX_DEFENSE_CLICKS,RAID_DEFENSE_STEP,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,eligibleStartBuildCities,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,canRaid,resolveRaid,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=12';
+import {createInvestors} from './investors.js?v=10';
+import {createMoneySystem} from './money_pile.js?v=2';
+import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=6';
+import {drawHighResTile,drawTerraviaPlaza,preloadPlotTextures} from './tiles_art.js?v=3';
+import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,RAID_MAX_SQUAD,RAID_MAX_DEFENSE_CLICKS,RAID_DEFENSE_STEP,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,activeFestivalTile,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,canRaid,resolveRaid,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=13';
 
 const $=s=>document.querySelector(s);
 const escHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -624,8 +624,13 @@ function createBuildingPool(gltf){
   });
   const houseMeshes=makeMeshes(houseParts,MAX_H);
   const hotelMeshes=makeMeshes(hotelParts,MAX_HT);
-  // kare uzerindeki binalarin altinda araziye uyumlu dogal tas temel plakasi (evler her arazide net secilir)
-  const pads=new THREE.InstancedMesh(new THREE.BoxGeometry(1.22,.045,1.02).translate(.02,.022,0),new THREE.MeshStandardMaterial({color:'#cfc3aa',roughness:.92}),MAX_H);
+  // Kare uzerindeki binalarin altinda arsa turune uyumlu ince temel/oturma tabani (cimen ustunde bej kutu durmaz)
+  const PAD_COLORS={
+    England:new THREE.Color('#476233'),Japan:new THREE.Color('#526e3a'),France:new THREE.Color('#566d40'),Turkey:new THREE.Color('#667441'),
+    China:new THREE.Color('#a49c8d'),Italy:new THREE.Color('#b0a18c'),USA:new THREE.Color('#959ca3'),Egypt:new THREE.Color('#b69c72'),
+  };
+  const PAD_DEF=new THREE.Color('#8e897c');
+  const pads=new THREE.InstancedMesh(new THREE.BoxGeometry(1.06,.022,.88).translate(.02,.011,0),new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.94}),MAX_H);
   pads.count=0;pads.receiveShadow=true;pads.frustumCulled=false;world.add(pads);
 
   const tileItems=new Map(); // tileIndex -> [{kind,pos,quat,baseScale,color,animStart,animDur}]
@@ -679,10 +684,14 @@ function createBuildingPool(gltf){
       if(n>=MAX_H)break;
       const hot=it.kind==='hotel';
       _instDummy.position.copy(it.pos);_instDummy.quaternion.copy(it.quat);
-      _instDummy.scale.set(it.baseScale*(hot?1.75:1),it.baseScale,it.baseScale*(hot?1.5:1));
-      _instDummy.updateMatrix();pads.setMatrixAt(n++,_instDummy.matrix);
+      _instDummy.scale.set(it.baseScale*(hot?1.72:1),it.baseScale,it.baseScale*(hot?1.46:1));
+      _instDummy.updateMatrix();
+      pads.setMatrixAt(n,_instDummy.matrix);
+      pads.setColorAt(n,it.padColor||PAD_DEF);
+      n++;
     }
     pads.count=n;pads.instanceMatrix.needsUpdate=true;
+    if(pads.instanceColor)pads.instanceColor.needsUpdate=true;
     dirty=a1||a2;
   }
   function hasAnim(){
@@ -705,7 +714,8 @@ function createBuildingPool(gltf){
       t.group.getWorldQuaternion(tQuat);
       // on cephe tahtanin disina (oyuncuya) baksin, hafif yan donuk olsun ki duvar da gorunsun
       tQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI+.42));
-      const put=(kind,x,z,baseScale)=>arr.push({kind,pos:new THREE.Vector3(x,TOPY+.012,z).applyMatrix4(t.group.matrixWorld),quat:tQuat.clone(),baseScale,color:col,animStart:now,animDur:dur,visible:true});
+      const padColor=PAD_COLORS[t.def?.group]||PAD_DEF;
+      const put=(kind,x,z,baseScale)=>arr.push({kind,pos:new THREE.Vector3(x,TOPY+.012,z).applyMatrix4(t.group.matrixWorld),quat:tQuat.clone(),baseScale,color:col,padColor,animStart:now,animDur:dur,visible:true});
       if(lv>=HOTEL_LEVEL)put('hotel',0,-.55,.60);
       else{
         // 2x2 yerlesim: sayisi uzaktan da okunsun
@@ -2883,21 +2893,28 @@ function pickFlightTileOnBoard(p,opts,{timeoutMs=0,fallbackVal=null,fromPos=AIRP
     fallbackVal,
   });
 }
-function pickStartBuildOnBoard(p,opts,{timeoutMs=0,fallbackVal=null}={}){
-  return pickTileOnBoard(p,opts,{
-    eyebrow:`🏗️ BAŞLANGIÇ İNŞA HAKKI · ${escHtml(shortName(p))}`,
-    title:'Geliştireceğin şehri seç',
-    sub:'Parlayan şehirlerinden birine +1 ev/otel dikmek için tıkla (normal ücretle) ya da Atla.',
-    glowColor:'#4ade80',
-    tipFn:st=>{
-      const cost=upgradeCost(st,st.level+1);
-      return `<b>🏗️ ${escHtml(st.name)}</b><br>${LEVEL_NAMES[st.level]} → <b>${LEVEL_NAMES[st.level+1]}</b> · ${money(cost)}`;
-    },
-    allowSkip:true,
-    skipLabel:'Atla',
-    timeoutMs,
-    fallbackVal,
+function buildFestivalModalHtml(p,board,owned){
+  const curFest=activeFestivalTile(board);
+  const curOwner=curFest&&curFest.owner?E.byId(curFest.owner):null;
+  const curNote=curFest
+    ?`🎪 Şu an festival: <b>${escHtml(curFest.name)} (${curFest.festival}×)</b>${curOwner&&curOwner.id!==p.id?` · ${escHtml(shortName(curOwner))}`:''}. Aynı şehri seçersen çarpan katlanır; başka şehir seçersen festival oraya taşınır (2×).`
+    :`🎪 Tahtada henüz aktif festival yok. Seçtiğin şehirde festival <b>2×</b> ile başlar.`;
+  const sorted=[...owned].sort((a,b)=>{
+    const aCur=curFest&&curFest.index===a.index?1:0;
+    const bCur=curFest&&curFest.index===b.index?1:0;
+    if(bCur!==aCur)return bCur-aCur;
+    return calcRent(board,b)-calcRent(board,a);
   });
+  return `<div class="deed"><div class="deed-band" style="background:#c98a18"><div class="eyebrow">Dünya Festivali · ${escHtml(shortName(p))}</div><h2>Festival Şehri Seç</h2></div>
+    <div class="note" style="padding-top:10px">${curNote}</div>
+    <div class="pick-list">${sorted.map(t=>{
+      const isSame=!!(curFest&&curFest.index===t.index);
+      const nextF=isSame?Math.min(8,t.festival*2):2;
+      const actTxt=isSame
+        ?(t.festival>=8?'8× (maksimum · yerinde kalır)':`${t.festival}× → ${nextF}×`)
+        :(curFest?`Buraya taşınır: 2× (${escHtml(curFest.name)} silinir)`:'Burada başlar: 2×');
+      return `<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${escHtml(t.name)}<span class="pi-sub">Kira ${money(calcRent(board,t))} · ${actTxt}</span></span></span><span class="pi-v">${nextF}×</span></button>`;
+    }).join('')}</div><div style="height:12px"></div></div>`;
 }
 function buildUseCardPromptHtml(p,card,ctx){
   let body='';
@@ -3021,9 +3038,6 @@ function bindEngineHooks(eng,sid){
       <div class="note">${note}</div>
       <div class="deed-foot"><button class="btn ghost" data-v="${t.level}">${isHotelStep?'Geç':'Dikme'}</button>${opts.map(([l,c])=>`<button class="btn" data-v="${l}">${LEVEL_NAMES[l]} · ${money(c)}</button>`).join('')}</div></div>`,String(t.level));
     const parsed=Number(v);return Number.isFinite(parsed)?parsed:t.level};
-  eng.h.startBuildPick=async(p,eligible)=>{
-    return await pickStartBuildOnBoard(p,eligible,{fallbackVal:null});
-  };
   eng.h.useCardPrompt=async(p,card,ctx)=>{
     const v=await modal(buildUseCardPromptHtml(p,card,ctx),'no');
     return v==='yes';
@@ -3041,12 +3055,7 @@ function bindEngineHooks(eng,sid){
   };
   eng.h.festivalPick=async(p,owned)=>{
     const sorted=[...owned].sort((a,b)=>calcRent(eng.board,b)-calcRent(eng.board,a));
-    const v=await modal(`<div class="deed"><div class="deed-band" style="background:#c98a18"><div class="eyebrow">Dünya Festivali · ${escHtml(shortName(p))}</div><h2>Festival Şehri Seç</h2></div>
-      <div class="note" style="padding-top:10px">Seçtiğin mülkün kira çarpanı 2 katına çıkar (en fazla 8×).</div>
-      <div class="pick-list">${sorted.map(t=>{
-        const nextF=Math.min(8,t.festival*2);
-        return `<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${t.name}<span class="pi-sub">Kira ${money(calcRent(eng.board,t))} · ${t.festival}× → ${nextF}×</span></span></span><span class="pi-v">${nextF}×</span></button>`;
-      }).join('')}</div><div style="height:12px"></div></div>`,String(sorted[0]?.index??''));
+    const v=await modal(buildFestivalModalHtml(p,eng.board,owned),String(sorted[0]?.index??''));
     return eng.board.tile(+v)||sorted[0];
   };
   eng.h.islandChoice=async(p,info={})=>{
@@ -4065,18 +4074,6 @@ function handleOnlineDecisionPrompt(msg){
       online.net?.sendIntent(msg.decisionId,'upgrade',{level:+v});
       return;
     }
-    if(msg.kind==='start_build'){
-      const opts=(msg.options||[]).map(i=>E.board.tile(i)).filter(Boolean);
-      online.decisionAbort?.();
-      const abort=()=>cancelFlightPick(undefined);
-      online.decisionAbort=abort;
-      const chosen=await pickStartBuildOnBoard(p,opts,{timeoutMs:msg.timeoutMs||45000,fallbackVal:undefined});
-      if(online.decisionAbort===abort)online.decisionAbort=null;
-      if(chosen===undefined||online.pendingDecisionId!==msg.decisionId)return;
-      online.pendingDecisionId=null;
-      online.net?.sendIntent(msg.decisionId,'start_build',{tileIndex:chosen});
-      return;
-    }
     if(msg.kind==='use_card_prompt'){
       const tile=msg.tileIndex!==null&&msg.tileIndex!==undefined?E.board.tile(msg.tileIndex):null;
       const v=await onlineModal(buildUseCardPromptHtml(p,msg.card||{title:'Kart'},{
@@ -4110,13 +4107,8 @@ function handleOnlineDecisionPrompt(msg){
       return;
     }
     if(msg.kind==='festival'){
-      const owned=(msg.options||[]).map(i=>E.board.tile(i)).sort((a,b)=>calcRent(E.board,b)-calcRent(E.board,a));
-      const v=await onlineModal(`<div class="deed"><div class="deed-band" style="background:#c98a18"><div class="eyebrow">Dünya Festivali · ${escHtml(shortName(p))}</div><h2>Festival Şehri Seç</h2></div>
-        <div class="note" style="padding-top:10px">Seçtiğin mülkün kira çarpanı 2 katına çıkar (en fazla 8×).</div>
-        <div class="pick-list">${owned.map(t=>{
-          const nextF=Math.min(8,t.festival*2);
-          return `<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${t.name}<span class="pi-sub">Kira ${money(calcRent(E.board,t))} · ${t.festival}× → ${nextF}×</span></span></span><span class="pi-v">${nextF}×</span></button>`;
-        }).join('')}</div><div style="height:12px"></div></div>`);
+      const owned=(msg.options||[]).map(i=>E.board.tile(i)).filter(Boolean);
+      const v=await onlineModal(buildFestivalModalHtml(p,E.board,owned));
       if(v===null||online.pendingDecisionId!==msg.decisionId)return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'festival',{tileIndex:+v});
@@ -4411,7 +4403,7 @@ function handleOnlineMessage(msg){
 }
 
 /* ====================================================================== calistir */
-await Promise.all(specialJobs);
+await Promise.all([...specialJobs,preloadPlotTextures(()=>refreshAllTileTextures(true))]);
 refreshAllTileTextures(true);
 // Ilk sehir alimindaki ~400ms shader derleme takilmasini yukleme ekraninda onceden isit (clippingPlanes + colormap + InstancedMesh)
 {

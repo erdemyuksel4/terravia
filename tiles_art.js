@@ -1,5 +1,50 @@
-// Terravia yuksek cozunurluklu prosedurel arazi kare dokulari (704x1024 kenar, 1024x1024 kose) + Pusula Adasi logosu.
-// Her kare kendi ulke iklimine ozgu arazi dokusunu bir kez uretir ve onbellekte tutar; sahiplikte yalniz isim seridi boyanir.
+// Terravia yuksek cozunurluklu kare dokulari (704x1024 kenar, 1024x1024 kose) + Pusula Adasi logosu.
+// Sehir arsalari Blender'da ustten ortografik render edilmis gercekci Cimen ve Dogal Kesme Tas dokularini kullanir.
+
+const GRASS_GROUPS = new Set(['England', 'Japan', 'France', 'Turkey']);
+const PLOT_TINTS = {
+  // Cimen arsalar: yalniz hafif iklim ton farki
+  England: { color: '#274d2c', alpha: 0.16, op: 'multiply' },
+  Japan:   { color: '#6cb848', alpha: 0.13, op: 'soft-light' },
+  France:  { color: '#799962', alpha: 0.11, op: 'soft-light' },
+  Turkey:  { color: '#cfa952', alpha: 0.15, op: 'soft-light' },
+  // Tas arsalar: yalniz hafif tas/kumtasi ton farki
+  Egypt:   { color: '#ddb064', alpha: 0.30, op: 'multiply' },
+  Italy:   { color: '#dcc5a2', alpha: 0.22, op: 'multiply' },
+  China:   { color: '#cec4b2', alpha: 0.15, op: 'multiply' },
+  USA:     { color: '#c4cdd6', alpha: 0.22, op: 'multiply' },
+};
+
+const plotImages = { grass: [null, null, null], stone: [null, null, null] };
+let plotLoadPromise = null;
+
+export function preloadPlotTextures(onReady) {
+  if (!plotLoadPromise) {
+    const jobs = [];
+    for (const kind of ['grass', 'stone']) {
+      for (let v = 0; v < 3; v++) {
+        jobs.push(new Promise(res => {
+          const img = new Image();
+          img.decoding = 'async';
+          img.onload = () => { plotImages[kind][v] = img; res(true); };
+          img.onerror = () => res(false);
+          img.src = `./assets/textures/plot_${kind}_${v + 1}.jpg?v=1`;
+        }));
+      }
+    }
+    plotLoadPromise = Promise.all(jobs).then(() => {
+      baseCache.clear();
+      if (onReady) onReady();
+    });
+  } else if (onReady) {
+    plotLoadPromise.then(onReady);
+  }
+  return plotLoadPromise;
+}
+
+export function isGrassGroup(group) {
+  return GRASS_GROUPS.has(group);
+}
 
 function makeRng(seed) {
   let s = (seed * 2654435761) >>> 0;
@@ -253,186 +298,31 @@ function drawBiomeTerrain(x, W, H, def, seed) {
     return;
   }
 
-  if (g === 'Egypt') {
-    // MISIR: ruzgar dalgali altin col kumu + asinmis kumtasi bloklari
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 4.5, ny * 6.0, s, 3);
-      const dune = Math.sin(ny * 26 + nx * 6 + n1 * 4.5) * 0.5 + 0.5;
-      const grain = hash2(nx * 90, ny * 90, s + 5) * 0.07;
-      const k = 0.82 + dune * 0.17 + (n1 - 0.5) * 0.14 + grain;
-      out[0] = 232 * k; out[1] = 192 * k; out[2] = 122 * k;
-    });
-    drawFlagstones(x, W, H, rng, y0 + 54, {
-      rows: 5, cols: 3,
-      palette: ['#dfc188', '#d4b072', '#e5cb98', '#caa264'],
-      grout: 'rgba(138,98,48,.52)',
-      bevel: true,
-    });
-    // Kumun taslarin kenarina uflemesi
-    drawSpeckles(x, W, H, rng, 180, y0, ['#f0d7a2', '#c89e5a', '#e2c284'], 2, 7, 0.36);
-  } else if (g === 'England') {
-    // INGILTERE: nemli koyu zumrut cimen + islak koyu arduvaz tas patika
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 5.5, ny * 7.5, s, 3);
-      const n2 = fbm(nx * 16, ny * 18, s + 23, 2);
-      const damp = smoothstep(0.35, 0.72, n1);
-      out[0] = 68 + damp * 22 + n2 * 16;
-      out[1] = 126 + damp * 26 + n2 * 22;
-      out[2] = 64 + damp * 14 + n2 * 12;
-    });
-    drawGrassBlades(x, W, H, rng, 280, y0 + 18, ['rgba(42,88,40,.55)', 'rgba(98,156,74,.45)', 'rgba(60,112,52,.5)']);
-    // Ortada islak koyu arduvaz taslari
+  // SEHIR ARSASI: Yalniz 2 tur — CIMEN (England, Japan, France, Turkey) ve TAS (China, Italy, USA, Egypt)
+  // Blender'da ustten ortografik render edilmis 3'er varyant + ulkeye gore hafif ton farki (sus/patika/asfalt yok!)
+  const kind = GRASS_GROUPS.has(g) ? 'grass' : 'stone';
+  const variantIdx = ((seed >> 2) % 3 + 3) % 3;
+  const img = plotImages[kind][variantIdx];
+  const plotY = 276; // isim seridinin (bandH=278) hemen altindan karenin dibine kadar
+  const plotH = H - plotY;
+
+  if (img && img.naturalWidth > 0) {
     x.save();
-    for (let k = 0; k < 6; k++) {
-      const sx = W * 0.5 + Math.sin(k * 1.15 + seed) * 95;
-      const sy = y0 + 70 + k * 116;
-      x.fillStyle = 'rgba(22,36,24,.35)';
-      rr(x, sx - 68, sy - 34, 136, 72, 22); x.fill();
-      x.fillStyle = k % 2 ? '#59646d' : '#65717a';
-      rr(x, sx - 64, sy - 38, 128, 68, 20); x.fill();
-      x.strokeStyle = 'rgba(200,220,235,.22)'; x.lineWidth = 2.5; x.stroke();
+    x.imageSmoothingEnabled = true;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, plotY, W, plotH);
+    const tint = PLOT_TINTS[g];
+    if (tint) {
+      x.globalCompositeOperation = tint.op;
+      x.globalAlpha = tint.alpha;
+      x.fillStyle = tint.color;
+      x.fillRect(0, plotY, W, plotH);
     }
     x.restore();
-    drawSpeckles(x, W, H, rng, 90, y0 + 10, ['#98cc76', '#386e34', '#d8e8c8'], 2, 4.5, 0.35);
-  } else if (g === 'Japan') {
-    // JAPONYA: bakimli zen cimeni + yuvarlak granit adim taslari + ince tirmiklanmis cakil kenar + sakura yapraklari
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 5, ny * 7, s, 3);
-      const n2 = fbm(nx * 15, ny * 15, s + 31, 2);
-      const edge = Math.min(nx, 1 - nx);
-      if (edge < 0.13) {
-        const rake = Math.sin(ny * 120) * 6;
-        out[0] = 205 + rake + n2 * 10; out[1] = 198 + rake + n2 * 10; out[2] = 184 + rake + n2 * 10;
-      } else {
-        out[0] = 94 + n1 * 24 + n2 * 12;
-        out[1] = 152 + n1 * 28 + n2 * 16;
-        out[2] = 80 + n1 * 16 + n2 * 10;
-      }
-    });
-    drawGrassBlades(x, W, H, rng, 200, y0 + 18, ['rgba(58,108,52,.45)', 'rgba(130,180,96,.42)']);
-    // Granit adim taslari
-    x.save();
-    for (let k = 0; k < 5; k++) {
-      const sx = W * 0.5 + Math.cos(k * 1.2 + seed) * 85;
-      const sy = y0 + 95 + k * 135;
-      x.fillStyle = 'rgba(30,45,25,.28)';
-      x.beginPath(); x.ellipse(sx + 4, sy + 6, 74, 42, (k % 2 ? 0.12 : -0.12), 0, Math.PI * 2); x.fill();
-      x.fillStyle = k % 2 ? '#b8b4aa' : '#c6c1b6';
-      x.beginPath(); x.ellipse(sx, sy, 72, 40, (k % 2 ? 0.12 : -0.12), 0, Math.PI * 2); x.fill();
-      x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 2; x.stroke();
-    }
-    // Dagilmis sakura yapraklari
-    drawSpeckles(x, W, H, rng, 55, y0 + 18, ['#f7b8cc', '#fad2df', '#ee8fae'], 3, 6.5, 0.72);
-    x.restore();
-  } else if (g === 'Italy') {
-    // ITALYA: sicak terrakota & traverten arnavut kaldirimi piazza + Akdeniz otlari
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 6, ny * 8, s, 3);
-      out[0] = 158 + n1 * 34; out[1] = 114 + n1 * 26; out[2] = 84 + n1 * 20;
-    });
-    drawFlagstones(x, W, H, rng, y0 + 18, {
-      rows: 9, cols: 5,
-      palette: ['#d4845e', '#c97552', '#de9c72', '#d7b58a', '#c99c70', '#ba6947'],
-      grout: '#6b5340',
-      moss: 'rgba(104,132,68,.55)',
-      bevel: true,
-    });
-    drawSpeckles(x, W, H, rng, 90, y0 + 14, ['#f0d1ad', '#8c5339'], 2, 4.5, 0.28);
-  } else if (g === 'China') {
-    // CIN: oymali sicak granit avlu taslari + hafif yosunlu derzler + sicak kizil bordur hatti
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 5, ny * 6, s, 3);
-      out[0] = 166 + n1 * 28; out[1] = 152 + n1 * 26; out[2] = 128 + n1 * 22;
-    });
-    drawFlagstones(x, W, H, rng, y0 + 20, {
-      rows: 7, cols: 4,
-      palette: ['#c8bc9f', '#bdb092', '#d2c7ac', '#b3a588', '#c4b394'],
-      grout: '#5c5243',
-      moss: 'rgba(92,126,64,.48)',
-      bevel: true,
-    });
-    // Ince geleneksel avlu kenar cercevesi
-    x.save();
-    x.strokeStyle = 'rgba(168,52,40,.35)';
-    x.lineWidth = 6;
-    rr(x, 30, y0 + 24, W - 60, H - y0 - 48, 12); x.stroke();
-    x.restore();
-  } else if (g === 'France') {
-    // FRANSA: Paris kirectasi & mavi-gri kayrak parke meydani + bakimli cim kenar
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 5.5, ny * 7, s, 3);
-      out[0] = 176 + n1 * 24; out[1] = 172 + n1 * 22; out[2] = 164 + n1 * 22;
-    });
-    drawFlagstones(x, W, H, rng, y0 + 20, {
-      rows: 8, cols: 5,
-      palette: ['#cfc8bc', '#c2bcb2', '#b4bac2', '#dad4c8', '#a8b0bc'],
-      grout: '#5f636b',
-      bevel: true,
-    });
-    // Yanlarda ince yesil park borduru
-    x.save();
-    x.fillStyle = 'rgba(84,132,74,.55)';
-    x.fillRect(14, y0 + 18, 22, H - y0 - 36);
-    x.fillRect(W - 36, y0 + 18, 22, H - y0 - 36);
-    x.restore();
-  } else if (g === 'Turkey') {
-    // TURKIYE: gunesli Anadolu traverteni + sicak toprak/kuru altin otlar + ince turkuaz cini seridi
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 5, ny * 7, s, 3);
-      const n2 = fbm(nx * 14, ny * 14, s + 55, 2);
-      out[0] = 198 + n1 * 28 + n2 * 10;
-      out[1] = 168 + n1 * 24 + n2 * 10;
-      out[2] = 122 + n1 * 20 + n2 * 8;
-    });
-    drawFlagstones(x, W, H, rng, y0 + 24, {
-      rows: 7, cols: 4,
-      palette: ['#dfc9a0', '#d4b88a', '#cfa476', '#e6d3ad', '#c89b6e'],
-      grout: '#7a6246',
-      moss: 'rgba(138,148,74,.45)',
-      bevel: true,
-    });
-    x.save();
-    x.strokeStyle = 'rgba(23,163,152,.52)';
-    x.lineWidth = 7;
-    x.setLineDash([22, 10]);
-    rr(x, 30, y0 + 24, W - 60, H - y0 - 48, 12); x.stroke();
-    x.restore();
-  } else if (g === 'USA') {
-    // ABD: net sehir betonu kaldirim plakalari + alt/dis kenarda koyu asfalt cadde seridi
-    paintNoiseBase(x, W, H, seed, (nx, ny, s, out) => {
-      const n1 = fbm(nx * 6, ny * 8, s, 3);
-      const n2 = hash2(nx * 120, ny * 120, s + 13) * 14;
-      if (ny > 0.84) {
-        // Koyu asfalt yol kenari
-        out[0] = 62 + n1 * 18 + n2; out[1] = 66 + n1 * 18 + n2; out[2] = 74 + n1 * 20 + n2;
-      } else {
-        // Beton kaldirim
-        out[0] = 178 + n1 * 22 + n2 * 0.7;
-        out[1] = 180 + n1 * 22 + n2 * 0.7;
-        out[2] = 182 + n1 * 22 + n2 * 0.7;
-      }
-    });
-    // Beton genlesme derzleri
-    x.save();
-    const roadY = Math.round(H * 0.84);
-    x.strokeStyle = 'rgba(65,70,78,.45)';
-    x.lineWidth = 4;
-    for (let gx = 1; gx < 3; gx++) {
-      const px = Math.round(W * gx / 3);
-      x.beginPath(); x.moveTo(px, y0 + 10); x.lineTo(px, roadY - 8); x.stroke();
-    }
-    for (let gy = y0 + 135; gy < roadY - 20; gy += 140) {
-      x.beginPath(); x.moveTo(18, gy); x.lineTo(W - 18, gy); x.stroke();
-    }
-    // Kaldirim bordur tasi + asfalt serit cizgisi
-    x.fillStyle = '#aeb4bc';
-    x.fillRect(14, roadY - 14, W - 28, 16);
-    x.strokeStyle = '#3d424a'; x.lineWidth = 3;
-    x.strokeRect(14, roadY - 14, W - 28, 16);
-    x.fillStyle = '#f2c94c';
-    for (let lx = 50; lx < W - 60; lx += 130) x.fillRect(lx, roadY + 62, 74, 14);
-    x.restore();
-    drawSpeckles(x, W, roadY - 16, rng, 150, y0 + 10, ['#9fa4ac', '#dde1e6'], 1.5, 3.5, 0.35);
+  } else {
+    // Gorsel yuklenene dek temiz gecici taban
+    x.fillStyle = kind === 'grass' ? '#587b3e' : '#a8a092';
+    x.fillRect(0, plotY, W, plotH);
   }
 }
 
@@ -652,10 +542,12 @@ function drawTileBevel(x, W, H, corner) {
   botG.addColorStop(1, 'rgba(20,14,8,.28)');
   x.fillStyle = botG; x.fillRect(0, H - 38, W, 38);
 
-  // Ince ic kabartma hatti
-  x.strokeStyle = 'rgba(255,250,238,.36)';
-  x.lineWidth = 6;
-  x.strokeRect(14, 14, W - 28, H - 28);
+  // Ince ic kabartma hatti (sehir arsalari kendi 3B bordurune sahip oldugu icin yalniz dis derz)
+  if (corner) {
+    x.strokeStyle = 'rgba(255,250,238,.32)';
+    x.lineWidth = 6;
+    x.strokeRect(14, 14, W - 28, H - 28);
+  }
 
   // Dis derz konturu
   x.strokeStyle = '#231812';

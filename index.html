@@ -62,7 +62,7 @@ html,body{height:100%;overflow:hidden;background:#d9c29a;color:var(--text);font-
 .tools button{flex:1 1 30%;white-space:nowrap;font:700 11.5px var(--ui);color:var(--ink);background:#fff4d2;border:2px solid var(--ink);border-radius:4px;box-shadow:2px 2px 0 var(--ink);padding:7px 4px;cursor:pointer;transition:transform .08s,box-shadow .08s}
 .tools button:hover{background:#eab43a}.tools button:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}.tools button.on{background:#1f7a6d;color:#fff}
 
-#hud{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) rotate(-.4deg);display:flex;align-items:center;gap:18px;padding:12px 16px 12px 20px;z-index:3}
+#hud{position:fixed;left:20px;bottom:18px;transform:rotate(-.3deg);display:flex;align-items:center;gap:14px;padding:11px 16px 11px 18px;z-index:3}
 #turnlabel{min-width:150px}#turnlabel b{display:block;font-family:var(--display);font-size:20px;font-weight:400;color:var(--ink);margin-top:2px}
 #timer{position:absolute;left:14px;right:14px;top:-9px;height:12px;border-radius:3px;background:#e2d3ae;border:2px solid var(--ink);overflow:hidden}#timer i{display:block;height:100%;width:100%;background:repeating-linear-gradient(45deg,#1f7a6d 0 8px,#2a9686 8px 16px)}
 .btn{font:400 19px var(--display);letter-spacing:.02em;border:3px solid var(--ink);border-radius:6px;padding:11px 26px;cursor:pointer;color:#fff;background:#d6452a;box-shadow:var(--sh);text-shadow:2px 2px 0 rgba(43,29,20,.55);transition:transform .08s,box-shadow .08s}
@@ -398,29 +398,39 @@ body.action .brand{top:calc(4.5vh + 6px);z-index:1}body.action #players{top:calc
 #posebar .pdot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid var(--ink);box-shadow:1px 1px 0 var(--ink)}
 #posebar .ptxt{font-family:var(--display);font-size:21px;font-weight:400;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #posebar.buyout{background:#ffe5c8;border-color:#b53720;box-shadow:5px 5px 0 #b53720}
-body.posing #hud,body.posing #rollbtn,body.posing #dicetxt,body.posing #turnlabel,body.posing #timer,body.posing #tip,body.posing #inv-menu{opacity:0!important;pointer-events:none!important;transition:opacity .2s}
-/* yatirimci secim menusu ve bildirim */
-#inv-menu{position:fixed;z-index:9;width:236px;padding:11px 12px;font-size:12px;line-height:1.35}
+body.posing #hud,body.posing #rollbtn,body.posing #dicetxt,body.posing #turnlabel,body.posing #timer,body.posing #tip,body.posing #inv-menu,body.posing #inv-defend-bar{opacity:0!important;pointer-events:none!important;transition:opacity .2s}
+/* yatirimci secim menusu, savunma bari ve bildirim */
+#inv-menu{position:fixed;z-index:9;width:248px;padding:11px 12px;font-size:12px;line-height:1.35}
 #inv-menu .im-head{display:flex;align-items:center;gap:9px;margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid var(--line)}
 #inv-menu .im-dot{width:13px;height:13px;border-radius:50%;flex:none;border:2px solid var(--ink)}
 #inv-menu .im-head b{display:block;font-size:13px}#inv-menu .im-head span{font-size:11px;color:var(--muted)}
 #inv-menu .im-sec{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:6px 0 4px}
 #inv-menu .im-row{display:flex;gap:5px;flex-wrap:wrap}
 #inv-menu .im-btn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 7px;border-radius:4px;border:2px solid var(--ink);background:#fff4d2;box-shadow:2px 2px 0 var(--ink);color:var(--ink);font:600 11.5px var(--ui);cursor:pointer}
-#inv-menu .im-btn:hover{background:#eab43a}
+#inv-menu .im-btn:hover:not(:disabled){background:#eab43a}
+#inv-menu .im-btn.im-raid{background:#ffe5de;border-color:#8a2315;color:#7a180d;font-weight:700}
+#inv-menu .im-btn.im-raid:hover:not(:disabled){background:#d6452a;color:#fff}
+#inv-menu .im-btn.im-raid.full{width:100%;margin-top:6px;padding:7px 10px;font-size:12.5px}
+#inv-menu .im-btn:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
 #inv-menu .im-btn i{width:8px;height:8px;border-radius:50%;flex:none}
+#inv-menu .im-hint{font-size:10.5px;color:var(--muted);margin-top:4px}
 #inv-menu .im-info{font-size:12px;margin:4px 0}
 #inv-menu .im-muted{font-size:11px;color:var(--muted)}
 #inv-menu .im-foot{display:flex;gap:6px;margin-top:9px}
 #inv-menu .im-act{flex:1;padding:6px 8px;border-radius:4px;border:2px solid var(--ink);background:#d6452a;box-shadow:2px 2px 0 var(--ink);color:#fff;font:700 11.5px var(--ui);cursor:pointer}
 #inv-menu .im-act.ghost{background:#fff4d2;color:var(--ink)}
-#inv-toast{position:fixed;left:20px;bottom:42px;transform:translateY(14px);z-index:9;padding:8px 14px;font-size:12.5px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:min(320px,calc(100vw - 32px))}
+#inv-toast{position:fixed;left:20px;bottom:98px;transform:translateY(14px);z-index:9;padding:8px 14px;font-size:12.5px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:min(330px,calc(100vw - 32px))}
 #inv-toast.show{opacity:1;transform:translateY(0)}
+#inv-defend-bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:10px;padding:8px 12px 8px 14px;background:#fff4d2;border:3px solid #c92d1b;box-shadow:4px 4px 0 #2b1d14;font-size:13px;font-weight:700;max-width:calc(100vw - 24px)}
+#inv-defend-bar.hidden{display:none!important}
+#inv-defend-bar .idb-btn{padding:6px 12px;border-radius:5px;border:2px solid #2b1d14;background:#e63229;color:#fff;font:800 12.5px var(--ui);cursor:pointer;box-shadow:2px 2px 0 #2b1d14;white-space:nowrap}
+#inv-defend-bar .idb-btn:hover:not(:disabled){background:#c9241b;transform:translateY(-1px)}
+#inv-defend-bar .idb-btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
 
 /* =====================================================================
    OYUN MENULERI: ANA MENU, KURULUM, NASIL OYNANIR, AYARLAR, DURAKLAT, OYUN SONU
    ===================================================================== */
-body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,body.in-menu #turnlabel,body.in-menu #rollbtn,body.in-menu #dicetxt,body.in-menu #timer,body.in-menu .tag,body.in-menu #evt,body.in-menu #pickHint,body.in-menu #flightBar,body.in-menu #tip,body.in-menu #inv-menu{display:none!important}
+body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,body.in-menu #turnlabel,body.in-menu #rollbtn,body.in-menu #dicetxt,body.in-menu #timer,body.in-menu .tag,body.in-menu #evt,body.in-menu #pickHint,body.in-menu #flightBar,body.in-menu #tip,body.in-menu #inv-menu,body.in-menu #inv-defend-bar{display:none!important}
 .turn-pill{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:10.5px;font-weight:800;letter-spacing:.04em;background:#eab43a;color:#2b1d14;border:1.5px solid #2b1d14;vertical-align:1px}
 
 /* Ana Menu */
@@ -600,7 +610,7 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   #players{width:236px;top:54px;gap:6px}
   .pl{padding:7px 10px}
   #side{width:276px;top:14px;gap:8px}
-  #hud{bottom:16px;gap:14px;padding:10px 14px 10px 16px}
+  #hud{left:14px;bottom:14px;gap:12px;padding:9px 13px 9px 15px}
   #evt{right:14px;bottom:16px}
   #evt .ev-card,#evt .ev-flip{width:min(308px,calc(100vw - 24px))}
 }
@@ -615,7 +625,7 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   .pl .dot{width:20px;height:20px}
   .pl .cash{font-size:13.5px}
   #side{right:10px;top:10px;width:232px;gap:6px}
-  #hud{bottom:12px;gap:10px;padding:8px 12px;max-width:calc(100vw - 24px)}
+  #hud{left:10px;bottom:10px;gap:9px;padding:7px 11px;max-width:calc(100vw - 20px)}
   #turnlabel{min-width:110px}#turnlabel b{font-size:16px}
   .btn{font-size:15px;padding:9px 16px}
   #dicetxt{font-size:22px;min-width:60px}
@@ -640,7 +650,8 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   .tools{gap:4px;padding:4px}
   .tools button{font-size:10px;padding:5px 2px}
   .tools kbd{display:none}
-  #hud{bottom:8px;gap:8px;padding:7px 10px}
+  #hud{left:50%;bottom:8px;transform:translateX(-50%);gap:8px;padding:7px 10px}
+  #inv-defend-bar{top:44px;font-size:11.5px;padding:6px 10px}
   #turnlabel{min-width:86px}#turnlabel b{font-size:14px}
   .btn{font-size:13.5px;padding:7px 12px}.btn kbd{display:none}
   #dicetxt{font-size:18px;min-width:42px}
@@ -972,7 +983,8 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
           <ul>
             <li>Nakit yetmezse mülklerini <b>yatırımın yarısına satarak</b> borç ödersin.</li>
             <li><b>Takımlı 2v2:</b> Kasalar ayrıdır; ortağın yerine kira, buyout ve geliştirme yoktur. Ülke tekeli, anıt ve anlık zaferler takımca sayılır; iflas eden ortağın mülkleri boşa çıkar.</li>
-            <li>Kenardaki sevimli <b>yatırımcılara tıklayıp</b> rakipleri rahatsız edebilirsin (takım arkadaşına saldırmazlar).</li>
+            <li><b>Dört Kenar İskele & Para İstifleme:</b> Her oyuncunun iskelesi tahtanın ayrı kenarındadır. Kazandığın paralar iskelene rastgele düşer; yatırımcıların toplayıp düzenli istifler.</li>
+            <li><b>Para Çalma Saldırısı:</b> Rakibin iskelesine veya yatırımcısına tıklayıp <b>Saldır / Para Çal</b> de (tur başına 1 kez, takım arkadaşına saldırılamaz). Savunmacılar para önünde <b>canlı duvar</b> kurup <b>domates</b> atar; saldırganlar çarpıp geçmeye çalışır, her geçen <b>1K ₺</b> çalıp sırtında taşır! Saldırı altındayken ekrandaki domates butonuna veya saldırganlara tıklayıp savunmayı güçlendirebilirsin.</li>
             <li>Oyun her tur başında otomatik kaydedilir; Ana Menüden devam edebilirsin.</li>
           </ul>
         </div>
@@ -1040,7 +1052,7 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
         <div class="set-ctrl"><button class="tog-btn on" id="setPose">Açık</button></div>
       </div>
       <div class="set-row">
-        <div class="set-info"><b>Yatırımcılar</b><span>Kenardaki taraftar karakterler ve tepkiler</span></div>
+        <div class="set-info"><b>Yatırımcılar</b><span>Dört kenardaki taraftarlar, para istifleme ve çalma saldırıları</span></div>
         <div class="set-ctrl"><button class="tog-btn on" id="setInv">Açık</button></div>
       </div>
     </div>
@@ -1124,6 +1136,6 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
-<script type="module" src="./game.js?v=58"></script>
+<script type="module" src="./game.js?v=60"></script>
 </body>
 </html>

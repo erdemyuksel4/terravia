@@ -9,10 +9,11 @@ import {initAudio,sfx,toggleMute,isMuted,setSfxVolume,setBgmVolume,setBgmMode,ge
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createDirector} from './action.js?v=4';
 import {createLands,floatBalloon} from './lands.js?v=28';
-import {createInvestors} from './investors.js?v=8';
-import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=4';
+import {createInvestors} from './investors.js?v=9';
+import {createMoneySystem} from './money_pile.js?v=1';
+import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=5';
 import {drawHighResTile,drawTerraviaPlaza} from './tiles_art.js?v=2';
-import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,eligibleStartBuildCities,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=11';
+import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,RAID_MAX_SQUAD,RAID_MAX_DEFENSE_CLICKS,RAID_DEFENSE_STEP,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,eligibleStartBuildCities,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,canRaid,resolveRaid,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=12';
 
 const $=s=>document.querySelector(s);
 const escHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -245,6 +246,7 @@ function applyRendererTier(){
   const qTag=tier>=2?'low':'high';
   lands?.setQuality?.(qTag);
   investors?.setQuality?.(qTag);
+  moneySys?.setQuality?.(qTag);
   const qNote=$('#setQualNote');
   if(qNote){
     const tierDesc=['2048 gölge · tam netlik','1024 gölge · tam netlik','gölgesiz · tam netlik','gölgesiz · 1× ölçek'][tier]||'';
@@ -261,7 +263,7 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color('#e6d3ad'); // Karton masa arka plani
 const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,1,200);
 const controls=new OrbitControls(camera,renderer.domElement);
-controls.enableDamping=true;controls.maxPolarAngle=1.38;controls.minDistance=8;controls.maxDistance=66;controls.enablePan=false;
+controls.enableDamping=true;controls.maxPolarAngle=1.38;controls.minDistance=8;controls.maxDistance=112;controls.enablePan=false;
 scene.add(new THREE.HemisphereLight('#dfeaff','#2a3350',1.15));
 const sun=new THREE.DirectionalLight('#fff3dc',2.5);sun.position.set(-12,24,14);sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-16.5,right:16.5,top:16.5,bottom:-16.5,near:1,far:68});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;sun.shadow.radius=2;
@@ -1020,26 +1022,32 @@ async function refreshTile(t,animate=true){
   else if(wasDemolished&&animate&&getSpeed()<20&&!document.hidden)await sleep(260);
 }
 
-/* -------------------------------------------------------------- oyuncu kasalari + ahsap iskele platformlari */
+/* -------------------------------------------------------------- oyuncu kasalari + 4 kenar ahsap iskele platformlari */
 const envMap=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture; // yumusak saten parilti
-const loadMoney=name=>new Promise(res=>new GLTFLoader(manager).setPath(BASE).load(name+'.glb?v=2',g=>{
-  const shiny=/gold|silver|coin/.test(name),isCoin=name==='money_coin';
-  g.scene.traverse(m=>{if(!m.isMesh)return;m.receiveShadow=true;m.castShadow=!isCoin;
-    for(const mt of [].concat(m.material)){mt.envMap=envMap;mt.envMapIntensity=shiny?.42:.12;if(mt.map)mt.map.anisotropy=MAX_ANISO}});
-  res(g.scene)},undefined,()=>res(null)));
-const [goldBar,silverBar,noteStack,coinProto,moneyPouch]=await Promise.all(['money_gold','money_silver','money_note','money_coin','money_pouch'].map(loadMoney));
 
-// Ahsap iskele/sal platformu (toprak degil; kalaslar, kose kaziklari ve oyuncu renginde bayrak)
-const DOCK_H=.14,DOCK_W=4.1,DOCK_D=5.1;
+// 4 kenar ahsap iskele platformu: alt, sol, ust, sag (her oyuncuya kendi kenari; 2/3 oyuncuda dengeli dagilim)
+const DOCK_H=.14,DOCK_LEN=5.0,DOCK_DEP=2.40,DOCK_DIST=10.50;
+const SIDE_DEFS=[
+  {sideName:'bottom',x:0,         z: DOCK_DIST,rotY:0,          ox: 0,oz: 1,halfW:DOCK_LEN/2,halfD:DOCK_DEP/2},
+  {sideName:'left',  x:-DOCK_DIST,z:0,         rotY:-Math.PI/2, ox:-1,oz: 0,halfW:DOCK_DEP/2,halfD:DOCK_LEN/2},
+  {sideName:'top',   x:0,         z:-DOCK_DIST,rotY:Math.PI,    ox: 0,oz:-1,halfW:DOCK_LEN/2,halfD:DOCK_DEP/2},
+  {sideName:'right', x: DOCK_DIST,z:0,         rotY: Math.PI/2, ox: 1,oz: 0,halfW:DOCK_DEP/2,halfD:DOCK_LEN/2},
+];
+function dockSideOrder(count){
+  if(count<=2)return [0,2];       // 2 oyuncu: alt <-> ust simetrik
+  if(count===3)return [0,1,3];    // 3 oyuncu: alt, sol, sag dengeli ucgen
+  return [0,1,2,3];               // 4 oyuncu: alt, sol, ust, sag (4 ayri kenar)
+}
 const DOCK_GEO={
-  log:new THREE.CylinderGeometry(.09,.09,DOCK_W-.12,8).rotateZ(Math.PI/2),
-  plank:new THREE.BoxGeometry(DOCK_W,.07,(DOCK_D-.04)/9-.045),
+  log:new THREE.CylinderGeometry(.085,.085,DOCK_LEN-.12,8).rotateZ(Math.PI/2),
+  plank:new THREE.BoxGeometry(DOCK_LEN,.07,(DOCK_DEP-.04)/6-.04),
   post:new THREE.CylinderGeometry(.075,.085,.42,8),
   rope:new THREE.TorusGeometry(.088,.022,6,12).rotateX(Math.PI/2),
   pole:new THREE.CylinderGeometry(.032,.038,1.55,8),
   finial:new THREE.SphereGeometry(.065,10,8),
   flag:(()=>{const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(.92,.14);s.lineTo(.76,.30);s.lineTo(.92,.46);s.lineTo(0,.54);s.closePath();return new THREE.ShapeGeometry(s)})(),
   stripe:new THREE.BoxGeometry(.14,.54,.03),
+  hit:new THREE.BoxGeometry(DOCK_LEN,.95,DOCK_DEP),
 };
 const DOCK_MAT={
   plankA:mat('#b58450',.82),
@@ -1048,27 +1056,29 @@ const DOCK_MAT={
   post:mat('#5b3a1d',.88),
   rope:mat('#e6d5a9',.9),
   pole:mat('#3f2915',.75),
+  hit:new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),
 };
-function makeDockPlatform(p,sx,sz){
+function makeDockPlatform(p,pi){
   const g=new THREE.Group();
-  for(const oz of [-DOCK_D*.36,0,DOCK_D*.36]){
+  for(const oz of [-DOCK_DEP*.32,DOCK_DEP*.32]){
     const log=new THREE.Mesh(DOCK_GEO.log,DOCK_MAT.beam);
     log.position.set(0,.05,oz);log.receiveShadow=true;g.add(log);
   }
-  const nPlanks=9,pd=(DOCK_D-.04)/nPlanks;
+  const nPlanks=6,pd=(DOCK_DEP-.04)/nPlanks;
   for(let k=0;k<nPlanks;k++){
     const pl=new THREE.Mesh(DOCK_GEO.plank,k%2?DOCK_MAT.plankA:DOCK_MAT.plankB);
-    pl.position.set(0,DOCK_H-.035,-DOCK_D/2+(k+.5)*pd);
+    pl.position.set(0,DOCK_H-.035,-DOCK_DEP/2+(k+.5)*pd);
     pl.receiveShadow=true;g.add(pl);
   }
   for(const cx of [-1,1])for(const cz of [-1,1]){
-    const px=cx*(DOCK_W/2-.18),pz=cz*(DOCK_D/2-.18);
+    const px=cx*(DOCK_LEN/2-.18),pz=cz*(DOCK_DEP/2-.18);
     const post=new THREE.Mesh(DOCK_GEO.post,DOCK_MAT.post);
     post.position.set(px,.21,pz);post.castShadow=true;g.add(post);
     const rope=new THREE.Mesh(DOCK_GEO.rope,DOCK_MAT.rope);
     rope.position.set(px,.30,pz);g.add(rope);
   }
-  const fx=sx*(DOCK_W/2-.22),fz=sz*(DOCK_D/2-.22);
+  // Oyuncu bayragi iskelenin sag-dis kosesinde (para yiginini ve yatirimcilari kapatmaz)
+  const fx=DOCK_LEN/2-.22,fz=DOCK_DEP/2-.22;
   const pole=new THREE.Mesh(DOCK_GEO.pole,DOCK_MAT.pole);
   pole.position.set(fx,.82,fz);pole.castShadow=true;g.add(pole);
   const finial=new THREE.Mesh(DOCK_GEO.finial,BLD_MAT.gold);
@@ -1077,66 +1087,87 @@ function makeDockPlatform(p,sx,sz){
   const flag=new THREE.Mesh(DOCK_GEO.flag,flagM);
   flag.userData.disposeMat=true;
   flag.position.set(fx,1.02,fz);
-  flag.rotation.y=sx>0?0:Math.PI;
   g.add(flag);
   if(E.teamMode&&p.team&&TEAMS[p.team]){
     const stripe=new THREE.Mesh(DOCK_GEO.stripe,mat(TEAMS[p.team].color,.5));
     stripe.userData.disposeMat=true;
-    stripe.position.set(fx+(sx>0?.08:-.08),1.29,fz);g.add(stripe);
+    stripe.position.set(fx+.08,1.29,fz);g.add(stripe);
   }
+  // Iskeleye tiklanabilmesi icin gorunmez secim kutusu
+  const hit=new THREE.Mesh(DOCK_GEO.hit,DOCK_MAT.hit);
+  hit.position.set(0,.48,0);
+  hit.userData.dockPi=pi;
+  g.add(hit);
   g.userData.dock=true;
-  return g;
+  return {g,hit};
 }
 
 let trays=[];
+const moneySys=createMoneySystem({world,getTrays:()=>trays,envMap});
 function rebuildTrays(){
   for(const tr of trays){
     tr.g.traverse(o=>{if(o.isMesh&&o.userData.disposeMat)o.material?.dispose?.()});
     world.remove(tr.g);
   }
+  moneySys.reset();
+  const order=dockSideOrder(P.length);
   trays=P.map((p,i)=>{
-    const [sx,sz]=QUAD[i],g=new THREE.Group();
-    g.position.set(sx*(HALF+2.55),-.35,sz*3.60);
-    g.add(makeDockPlatform(p,sx,sz));
+    const sd=SIDE_DEFS[order[i%order.length]];
+    const g=new THREE.Group();
+    g.position.set(sd.x,-.35,sd.z);
+    g.rotation.y=sd.rotY;
+    const {g:plat,hit}=makeDockPlatform(p,i);
+    g.add(plat);
     world.add(g);
-    const pileOffX=-sx*.45;
-    return {g,lastCash:-1,pileOffX,deck:{halfW:DOCK_W/2,halfD:DOCK_D/2,topY:-.35+DOCK_H,pileOffX}};
+    return {
+      g,
+      deckHit:hit,
+      lastCash:-1,
+      deck:{halfW:sd.halfW,halfD:sd.halfD,len:DOCK_LEN,dep:DOCK_DEP,topY:-.35+DOCK_H,ox:sd.ox,oz:sd.oz,rotY:sd.rotY,sideName:sd.sideName},
+    };
   });
 }
-// 1 kulce altin=1000, 1 gumus=400, 1 banknot destesi=200, madeni para kuleleri + kucuk kese; yigin iskele ustunde nakde gore buyur/kuculur
-const COIN_TOWERS=[[-.72,.92],[-.40,1.22],[-.74,1.38]];
-const TOWER_SEQ=[0,1,0,2,1,0,2,1,0,2,1,0,2,1,0,2,1,0,2,1,0,2,1,0];
-function updateTray(i){
-  const p=P[i],tr=trays[i];if(!tr||tr.lastCash===p.cash)return;tr.lastCash=p.cash;
-  tr.g.children.filter(c=>c.userData.money).forEach(c=>tr.g.remove(c));
-  const ox=tr.pileOffX||0,oy=DOCK_H;
-  const cash=Math.max(0,p.cash),units=Math.floor(cash/200),base=Math.min(units,3+units%5),rest=units-base;
-  const gold=Math.floor(rest/5),silver=Math.floor(rest%5/2),notes=base+rest%5%2;
-  const coins=cash>0?Math.min(18,Math.floor(cash%200/10)+(cash>=200?Math.min(9,4+Math.floor(cash/500)):0)):0;
-  const add=(proto,x,y,z,sc)=>{if(!proto)return null;const m=proto.clone();m.scale.setScalar(sc);m.position.set(ox+x,oy+y,z);m.userData.money=true;tr.g.add(m);return m};
-  for(let k=0;k<Math.min(gold,15);k++)add(goldBar,(k%3-1)*.52,Math.floor(k/3)*.215,-1.18,.80);
-  for(let k=0;k<silver;k++)add(silverBar,.66,k*.210,1.08,.76);
-  for(let k=0;k<notes;k++){const m=add(noteStack,0,k*.200,.02,1.0);if(m)m.rotation.y=(k%2?1:-1)*.065}
-  const h=[0,0,0];
-  for(let k=0;k<coins;k++){
-    const ti=TOWER_SEQ[k%TOWER_SEQ.length],[cx,cz]=COIN_TOWERS[ti],lv=h[ti]++;
-    const m=add(coinProto,cx,lv*.082,cz,.36);if(m)m.rotation.y=(ti-1)*.18+(lv%2?.07:-.05);
-  }
-  if(cash>=300){
-    const sc=Math.min(.90,.74+Math.min(cash,4000)/28000),pm=add(moneyPouch,.10,0,1.22,sc);
-    if(pm)pm.rotation.y=QUAD[i][0]*.48; // ₺ rozeti disa/kameraya baksin
-  }
+function updateTray(i,opts={}){
+  const p=P[i],tr=trays[i];if(!tr||!p)return;
+  if(tr.lastCash===p.cash&&!opts.force)return;
+  const first=tr.lastCash<0;
+  tr.lastCash=p.cash;
+  moneySys.syncCash(i,p.cash,{immediate:first||!!opts.immediate,fromPi:opts.fromPi??-1,toPi:opts.toPi??-1});
+}
+function syncAllTrays(immediate=false){
+  // Ayni adimda nakit kaybeden + kazanan cift varsa paralarin karsi iskeleye ucmasini eslestir
+  const losers=[],winners=[];
+  P.forEach((p,i)=>{
+    const prev=trays[i]?.lastCash;
+    if(prev!=null&&prev>=0){
+      if(p.cash<prev)losers.push(i);
+      else if(p.cash>prev)winners.push(i);
+    }
+  });
+  const pairFrom=losers.length===1&&winners.length===1?losers[0]:-1;
+  const pairTo=losers.length===1&&winners.length===1?winners[0]:-1;
+  P.forEach((_,i)=>updateTray(i,{
+    immediate,
+    toPi:i===pairFrom?pairTo:-1,
+    fromPi:i===pairTo?pairFrom:-1,
+  }));
 }
 
 /* ========================================================================== kamera */
 let pose=null,poseSeq=0,poseTok=null;
 const camModes=['Izometrik','Üstten','Yakın'];let camIdx=0;
 function applyCam(){
-  const asp=innerWidth/innerHeight,fit=Math.max(1,1.52/asp,720/innerHeight)*1.0;
-  const d=(camIdx===0?27.4:camIdx===1?34.2:20.5)*Math.min(Math.max(.9,fit),1.75);
-  const dir=camIdx===0?new THREE.Vector3(0,.79,.61):camIdx===1?new THREE.Vector3(0,1,.05):new THREE.Vector3(0,.55,.83);
-  dir.normalize();const from=camera.position.clone();const to=dir.multiplyScalar(d);
-  tween(600,k=>{if(!document.body.classList.contains('action')&&!pose&&!inMenu&&!winCamTarget)camera.position.lerpVectors(from,to,ease(k))});controls.target.set(0,0,0);
+  const asp=innerWidth/innerHeight;
+  const portraitFit=asp<0.85?Math.max(2.05,1.26/asp):Math.max(1,1.52/asp,720/innerHeight);
+  const baseD=camIdx===0?31.6:camIdx===1?40.5:22.5;
+  const d=baseD*Math.min(Math.max(.94,portraitFit),2.85);
+  const dir=camIdx===0?new THREE.Vector3(0,.81,.585):camIdx===1?new THREE.Vector3(0,1,.05):new THREE.Vector3(0,.55,.83);
+  dir.normalize();
+  const tgtZ=camIdx===0?(asp<0.85?0.25:1.45):0;
+  const from=camera.position.clone();
+  const to=dir.multiplyScalar(d).add(new THREE.Vector3(0,0,tgtZ));
+  tween(600,k=>{if(!document.body.classList.contains('action')&&!pose&&!inMenu&&!winCamTarget)camera.position.lerpVectors(from,to,ease(k))});
+  controls.target.set(0,0,tgtZ);
 }
 function resize(){
   const dpr=getTargetDpr();
@@ -1701,7 +1732,7 @@ function stepCashAnim(){
 let refreshQueue=Promise.resolve();
 async function onChanged(){
   cashDirty=true;
-  renderPlayers();P.forEach((_,i)=>updateTray(i));
+  renderPlayers();syncAllTrays(false);
   recordWealth(E.turn);
   if($('#ledger').classList.contains('show'))renderLedger();
   refreshQueue=refreshQueue.then(async()=>{
@@ -2320,6 +2351,8 @@ function applyAllSettings(){
   director.setSpeed(getSpeed());
   investors?.setSpeed(getSpeed());
   investors?.setVisible(settings.investorsOn);
+  if(E)E.raidsEnabled=settings.investorsOn;
+  if(!settings.investorsOn)cancelLocalRaids();
   if(!inMenu&&director.on!==settings.actionCam)director.set(settings.actionCam);
   applyRendererTier();
   persistSettings();
@@ -2887,6 +2920,10 @@ function buildUseCardPromptHtml(p,card,ctx){
 function bindEngineHooks(eng,sid){
   eng.h.log=m=>{if(sid===sessionId)log(m)};
   eng.h.changed=()=>{if(sid===sessionId)onChanged()};
+  eng.h.botRaid=(attIdx,tgtIdx)=>{
+    if(sid!==sessionId||online.active||!settings.investorsOn||!E||E.over)return;
+    startLocalRaid(attIdx,tgtIdx);
+  };
   eng.h.rollDice=async(p,{island,canUseCards}={})=>{
     await waitIfPaused();if(sid!==sessionId||!p.mesh)return [1,2];
     renderPlayers();director.cut('hero',p.mesh);
@@ -3164,7 +3201,7 @@ const TUT_STEPS=[
   {title:'Zar At ve İlerle',body:'Sıra sendeyken alttaki <b>Zar At</b> düğmesine veya <b>SPACE</b> tuşuna bas. Çift zar atarsan bir kez daha oynarsın!',target:'#rollbtn',pos:'above-hud'},
   {title:'Şehirleri Satın Al',body:'Boş şehirlere veya tatil yerlerine indiğinde satın alabilirsin. Rakipler senin karelerine uğradığında sana kira öder.',target:null,pos:'center-top'},
   {title:'Tekel ve Ev / Otel',body:'Bir ülkenin tüm şehirlerini toplayınca <b>Tekel (boş arsa 2× kira)</b> ve özel anıt kazanırsın. Arsayı alınca hemen 0–4 ev dikebilir, sonraki gelişte Otel kurabilirsin.',target:'#players',pos:'right-players'},
-  {title:'Yatırımcılara Tıkla',body:'Para yığınlarının etrafındaki sevimli yatırımcılara tıklayıp rakiplerin yatırımcılarını rahatsız etmeye gönderebilirsin!',target:null,pos:'bottom-right'},
+  {title:'Yatırımcılar & Para Çalma',body:'Dört kenardaki iskelelerde paraların rastgele düşer, yatırımcıların istifler! Rakibin iskelesine veya yatırımcısına tıklayıp ekip saldırısı başlatabilir, gelen saldırıya tıklayarak domatesle savunabilirsin.',target:null,pos:'bottom-right'},
   {title:'Portföy ve Defter',body:'Üstteki <b>Portföy (P)</b> ile tüm tapularını, <b>Defter (D)</b> ile tur bazlı servet grafiğini dilediğin an incele.',target:'#bPort',pos:'below-side'},
 ];
 let tutIdx=-1,tutHiEl=null;
@@ -3254,8 +3291,101 @@ renderer.domElement.addEventListener('pointermove',e=>{
   tip.innerHTML=h;tip.style.display='block';tip.style.left=Math.min(e.clientX+16,innerWidth-230)+'px';tip.style.top=(e.clientY+16)+'px';
 });
 
+/* ================================================== Cevrimdisi Para Calma Saldirisi (Paralel Akis) */
+const localRaids=new Map();
+let localRaidSeq=0;
+function cancelLocalRaids(){
+  for(const r of localRaids.values()){if(r.timer)clearTimeout(r.timer)}
+  localRaids.clear();
+  investors?.cancelAllRaids?.();
+}
+function checkCanStartRaid(attIdx,tgtIdx){
+  if(!settings.investorsOn||!E||E.over)return {ok:false,reason:'Yatırımcılar kapalı'};
+  if(online.active){
+    const chk=canRaid(E,attIdx,tgtIdx);
+    return chk;
+  }
+  for(const r of localRaids.values()){
+    if(r.attackerIdx===attIdx)return {ok:false,reason:'Zaten devam eden bir saldırın var'};
+  }
+  return canRaid(E,attIdx,tgtIdx);
+}
+function startLocalRaid(attIdx,tgtIdx){
+  if(online.active){
+    const chk=canRaid(E,attIdx,tgtIdx);
+    if(!chk.ok)return false;
+    online.net?.sendRaidStart(tgtIdx);
+    return true;
+  }
+  const chk=checkCanStartRaid(attIdx,tgtIdx);
+  if(!chk.ok)return false;
+  const sid=sessionId;
+  const raidId=`r_${++localRaidSeq}`;
+  const attPool=investors?investors.list.filter(o=>o.team===attIdx&&o.state!=='defect').length:5;
+  const defPool=investors?investors.list.filter(o=>o.team===tgtIdx&&o.state!=='defect').length:5;
+  const attackerCount=Math.min(RAID_MAX_SQUAD,Math.max(1,attPool));
+  const defenderCount=Math.max(0,defPool);
+  E.players[attIdx].lastRaidTurn=E.turn;
+
+  const rState={
+    raidId,attackerIdx:attIdx,targetIdx:tgtIdx,
+    attackerCount,defenderCount,defenseClicks:0,lastClickAt:0,timer:null,
+  };
+  localRaids.set(raidId,rState);
+  investors?.startRaidVisual({raidId,attackerIdx:attIdx,targetIdx:tgtIdx,attackerCount});
+
+  const winMs=Math.max(900,Math.round(2800/Math.min(3,getSpeed())));
+  rState.timer=setTimeout(()=>{
+    localRaids.delete(raidId);
+    if(sid!==sessionId||!E||E.over||!settings.investorsOn)return;
+    const defenseBonus=Math.min(RAID_MAX_DEFENSE_CLICKS,rState.defenseClicks)*RAID_DEFENSE_STEP;
+    const res=resolveRaid(E,attIdx,tgtIdx,{
+      attackerCount:rState.attackerCount,
+      defenderCount:rState.defenderCount,
+      defenseBonus,
+      skipCooldownCheck:true,
+    });
+    if(!res.ok)return;
+    cashDirty=true;
+    renderPlayers();
+    // Parayi saldirganlar sirtlarinda tasiyip getirecek, kasa senkronunu nazikce guncelle
+    updateTray(attIdx,{immediate:true});
+    updateTray(tgtIdx,{immediate:true});
+    investors?.applyRaidResult({
+      raidId,
+      attackerIdx:attIdx,
+      targetIdx:tgtIdx,
+      stolen:res.stolen,
+      breachedCount:res.breachedCount,
+      blocked:res.blocked,
+      defenderClicks:rState.defenseClicks,
+    });
+    if(res.stolen>0){
+      const attP=P[attIdx],tgtP=P[tgtIdx];
+      if(attP?.mesh)floatText(attP,'+'+money(res.stolen),'pos');
+      if(tgtP?.mesh)floatText(tgtP,'-'+money(res.stolen),'neg');
+    }
+  },winMs);
+  return true;
+}
+function handleLocalRaidDefend(raidId,raiderIdx=-1){
+  if(online.active){
+    online.net?.sendRaidDefend(raidId,raiderIdx);
+    return;
+  }
+  const r=localRaids.get(raidId);
+  if(!r)return;
+  const now=performance.now();
+  if(r.defenseClicks>=RAID_MAX_DEFENSE_CLICKS||now-r.lastClickAt<280)return;
+  r.lastClickAt=now;
+  r.defenseClicks++;
+  investors?.triggerDefenseTomato(raidId,raiderIdx,r.defenseClicks);
+}
+
 /* ================================================== Sahne Kurulum / Oturum Yasam Dongusu */
 function clearBoardVisuals(){
+  cancelLocalRaids();
+  moneySys.reset();
   for(const p of P){
     if(p.bubble){p.bubble.material?.dispose?.();p.mesh?.remove(p.bubble);p.bubble=null}
     if(p.mesh){
@@ -3300,7 +3430,8 @@ function sceneStats(){
 }
 function syncGlobals(){
   window.__director=director;window.__E=E;window.__tiles=tiles;window.__P=P;window.__scene=scene;
-  window.__lands=lands;window.__investors=investors;window.__cam={camera,controls};
+  window.__lands=lands;window.__investors=investors;window.__moneySys=moneySys;window.__cam={camera,controls};
+  window.__raid={start:startLocalRaid,defend:handleLocalRaidDefend,canStart:checkCanStartRaid,cancel:cancelLocalRaids};
   window.__pose={get active(){return !!pose},get state(){return pose},cancel:cancelPose,run:runPose};
   window.__flightPick={get active(){return !!flightPick?.active},get eligible(){return flightPick?[...flightPick.eligible]:[]},pick:i=>flightPick?.pick?.(i),cancel:v=>cancelFlightPick(v)};
   window.__online={get active(){return online.active},get seatIndex(){return online.seatIndex},get code(){return online.code},get lobby(){return online.lobby},get net(){return online.net},openOnlineModal};
@@ -3340,10 +3471,11 @@ async function setupSceneForConfig(config,saved=null){
 
   for(const t of tiles)await refreshTile(t,false);
   refreshAllTileTextures(true);
-  P.forEach((_,i)=>updateTray(i));
+  syncAllTrays(true);
+  E.raidsEnabled=settings.investorsOn;
 
   investors=createInvestors({
-    world,scene,camera,renderer,players:P,trays,quad:QUAD,
+    world,scene,camera,renderer,players:P,trays,quad:QUAD,moneySys,
     getNetWorth:net,isSpectate:()=>!online.active&&spectate,
     isBlocked:()=>inMenu||paused||director.on||!!pose||!!chase||pickingLand||isAnyModalOpen(),
     sfx,log,speed:getSpeed(),
@@ -3351,8 +3483,12 @@ async function setupSceneForConfig(config,saved=null){
     visible:settings.investorsOn,
     onCommand:online.active?(cmd,invId,tgt)=>online.net?.sendInvestorCmd(cmd,invId,tgt):null,
     getControlledSeat:online.active?()=>online.seatIndex:null,
+    canStartRaid:checkCanStartRaid,
+    onRaidStart:(att,tgt)=>startLocalRaid(att,tgt),
+    onRaidDefend:(rid,rIdx)=>handleLocalRaidDefend(rid,rIdx),
   });
   investors.setQuality(activeTier>=2?'low':'high');
+  moneySys.setQuality(activeTier>=2?'low':'high');
   syncGlobals();
   renderPlayers();
 }
@@ -3694,7 +3830,7 @@ async function applyServerSnapshot(snap,{animate=false,snapPawns=false}={}){
     wealthHistory=snap.wealthHistory.map(pt=>({turn:pt.turn,label:pt.label,vals:[...pt.vals]}));
   }
   renderPlayers();cashDirty=true;
-  P.forEach((_,i)=>updateTray(i));
+  syncAllTrays(snapPawns);
   for(const t of tiles){
     const st=E.board.tiles[t.i];
     if(st.owner!==t.state.owner||st.level!==t.state.level||st.festival!==t.state.festival||(st.bonusMult||1)!==(t.state.bonusMult||1)){
@@ -4068,6 +4204,45 @@ function handleOnlineMessage(msg){
     case 'ev_investor':
       if(online.active)investors?.applyRemoteCommand(msg);
       return;
+    case 'ev_raid_start':
+      if(online.active&&settings.investorsOn){
+        investors?.startRaidVisual({
+          raidId:msg.raidId,
+          attackerIdx:msg.attackerIdx??msg.attackerSeat,
+          targetIdx:msg.targetIdx??msg.targetSeat,
+          attackerCount:msg.attackerCount,
+        });
+      }
+      return;
+    case 'ev_raid_tomato':
+      if(online.active&&settings.investorsOn){
+        investors?.triggerDefenseTomato(msg.raidId,msg.raiderIdx,msg.clicks);
+      }
+      return;
+    case 'ev_raid_result':
+      if(online.active){
+        const aIdx=msg.attackerIdx??msg.attackerSeat;
+        const tIdx=msg.targetIdx??msg.targetSeat;
+        if(msg.state?.engine?.players){
+          msg.state.engine.players.forEach((sp,i)=>{
+            if(P[i]){
+              P[i].cash=sp.cash;
+              P[i].lastRaidTurn=sp.lastRaidTurn??P[i].lastRaidTurn;
+            }
+          });
+          cashDirty=true;
+          renderPlayers();
+          updateTray(aIdx,{immediate:true});
+          updateTray(tIdx,{immediate:true});
+        }
+        if(settings.investorsOn)investors?.applyRaidResult({...msg,attackerIdx:aIdx,targetIdx:tIdx});
+        if(msg.stolen>0){
+          const attP=P[aIdx],tgtP=P[tIdx];
+          if(attP?.mesh)floatText(attP,'+'+money(msg.stolen),'pos');
+          if(tgtP?.mesh)floatText(tgtP,'-'+money(msg.stolen),'neg');
+        }
+      }
+      return;
     case 'decision_wait':
       if(!online.active)return;
       if(msg.seatIndex!==online.seatIndex)setOnlineBar(`⏳ ${msg.playerName} karar veriyor…`);
@@ -4284,8 +4459,14 @@ renderer.setAnimationLoop(()=>{
     for(const sp of spinners)sp.o.rotation[sp.axis]+=dt*sp.speed;
     const spd=getSpeed();
     P.forEach(p=>p.anim?.mixer.update(dt*spd));
-    const cp=E.player?.mesh;if(cp&&!inMenu&&!controls.autoRotate&&!pose&&!chase&&!winCamTarget){controls.target.lerp(new THREE.Vector3(cp.position.x*.25,0,cp.position.z*.25),.02)}
-    stepFx(dt);stepFestivalFx(n);lands.update(n);buildingPool.update(n);hl.material.opacity=.22+.05*Math.sin(n/520);
+    const cp=E.player?.mesh;if(cp&&!inMenu&&!controls.autoRotate&&!pose&&!chase&&!winCamTarget){
+      const isPort=innerWidth/innerHeight<0.85;
+      const baseZ=camIdx===0?(isPort?0.25:1.45):0;
+      const fx=isPort?0:cp.position.x*.10;
+      const fz=isPort?0:cp.position.z*.10;
+      controls.target.lerp(new THREE.Vector3(fx,0,baseZ+fz),.02);
+    }
+    stepFx(dt);stepFestivalFx(n);lands.update(n);buildingPool.update(n);moneySys.update(dt);hl.material.opacity=.22+.05*Math.sin(n/520);
     if(flightPick?.active){
       const pulse=.30+.22*(.5+.5*Math.sin(n/220));
       for(const o of flightPick.glowOverlays)o.mt.opacity=o.t.i===flightPick.hoverIdx?.68:pulse;

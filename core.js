@@ -16,6 +16,7 @@ export const LEVEL_NAMES=['Boş arsa','1 Ev','2 Ev','3 Ev','4 Ev','Otel / Simge 
 export const RESORT_RENTS=[60,120,240,480];
 export const RENT_MULT=1;
 export const TOTAL_TILES=32, LINE=8, ISLAND=8, FESTIVAL=16, AIRPORT=24, TOURISM_WIN=4, START_BONUS=200, START_CASH=1500, TAX_RATE=0.10, BAIL_COST=100, BUYOUT_MULT=1.5;
+export const RAID_STEAL_PER_UNIT=1, RAID_MAX_SQUAD=6, RAID_COOLDOWN_TURNS=1, RAID_MAX_DEFENSE_CLICKS=3, RAID_DEFENSE_STEP=0.08, RAID_MAX_DEFENSE_BONUS=0.24;
 export const formatK=n=>Math.round(n).toLocaleString('tr-TR')+'K ₺';
 
 const C=(name,group,land,house,baseRent,rentStep)=>{
@@ -215,6 +216,45 @@ export const buyoutCost=t=>Math.round(invested(t)*BUYOUT_MULT);
 // Tatil yerleri (SpecialCity) devralinamaz!
 export const canBuyout=(t,buyer,cash,board=null)=>!!t&&t.type==='City'&&t.owner!==null&&t.owner!==buyer&&!(board&&sameSide(board,t.owner,buyer))&&!isLandmark(t)&&cash>=buyoutCost(t);
 export function upgradeCost(t,target){let c=0;for(let l=t.level+1;l<=target;l++)c+=(l===HOTEL_LEVEL)?t.lm:t.house;return c}
+
+/* ---- Yatirimci Para Calma Saldirisi (DOM/Three bagimsiz hakem kurallari) ---- */
+export function canRaid(engine,attackerIdx,targetIdx,{skipCooldownCheck=false}={}){
+  if(!engine||engine.over||engine.aborted)return {ok:false,code:'NOT_PLAYING',message:'Oyun aktif değil.'};
+  if(engine.raidsEnabled===false)return {ok:false,code:'RAIDS_DISABLED',message:'Yatırımcılar kapalı.'};
+  if(!Number.isInteger(attackerIdx)||!Number.isInteger(targetIdx))return {ok:false,code:'INVALID_TARGET',message:'Geçersiz oyuncu.'};
+  const a=engine.players[attackerIdx],b=engine.players[targetIdx];
+  if(!a||!b||attackerIdx===targetIdx)return {ok:false,code:'INVALID_TARGET',message:'Geçersiz hedef.'};
+  if(a.bankrupt||b.bankrupt)return {ok:false,code:'BANKRUPT',message:'İflas eden oyuncuya saldırılamaz.'};
+  if(sameSide(engine.board,a.id,b.id))return {ok:false,code:'ALLY_TARGET',message:'Takım arkadaşına saldırılamaz.'};
+  if((b.cash||0)<RAID_STEAL_PER_UNIT)return {ok:false,code:'NO_CASH',message:'Hedefin kasasında çalınacak nakit yok.'};
+  if(!skipCooldownCheck&&((a.lastRaidTurn||0)>engine.turn-RAID_COOLDOWN_TURNS)){
+    return {ok:false,code:'COOLDOWN',message:'Her turda en fazla 1 kez saldırı düzenlenebilir.'};
+  }
+  return {ok:true};
+}
+export function resolveRaid(engine,attackerIdx,targetIdx,{attackerCount=5,defenderCount=5,defenseBonus=0,rngFn=Math.random,skipCooldownCheck=false}={}){
+  const chk=canRaid(engine,attackerIdx,targetIdx,{skipCooldownCheck});
+  if(!chk.ok)return chk;
+  const a=engine.players[attackerIdx],b=engine.players[targetIdx];
+  const nAtk=Math.max(1,Math.min(RAID_MAX_SQUAD,Math.floor(Number(attackerCount)||1)));
+  const nDef=Math.max(0,Math.floor(Number(defenderCount)||0));
+  const defB=Math.max(0,Math.min(RAID_MAX_DEFENSE_BONUS,Number(defenseBonus)||0));
+  // Dengeli gecis olasiligi: esit ekipte ~%50, ekip farki +/-%6, aktif domates savunmasi en fazla -%24
+  const passProb=Math.max(0.12,Math.min(0.85,0.50+0.06*(nAtk-nDef)-defB));
+  const maxUnits=Math.min(nAtk,Math.floor((b.cash||0)/RAID_STEAL_PER_UNIT));
+  const outcomes=[];
+  let passed=0;
+  for(let i=0;i<nAtk;i++){
+    const win=passed<maxUnits&&(rngFn()<passProb);
+    outcomes.push(win);
+    if(win)passed++;
+  }
+  const stolen=Math.min(b.cash||0,passed*RAID_STEAL_PER_UNIT);
+  b.cash=Math.max(0,(b.cash||0)-stolen);
+  a.cash=(a.cash||0)+stolen;
+  a.lastRaidTurn=engine.turn;
+  return {ok:true,attackerIdx,targetIdx,attackerCount:nAtk,defenderCount:nDef,outcomes,stolen,passProb,turn:engine.turn};
+}
 
 /* ---- Bot (BotStrategy.cs + zorluk seviyeleri: easy | normal | hard) ---- */
 const RESERVE=140;
@@ -438,6 +478,20 @@ export const Bot={
       return invested(a)-invested(b);
     })[0];
   },
+  pickRaidTarget(engine,attackerIdx,diff='normal'){
+    if(!engine||engine.raidsEnabled===false||engine.over)return -1;
+    const prob=diff==='easy'?0.14:(diff==='hard'?0.32:0.22);
+    if(Math.random()>=prob)return -1;
+    const cands=[];
+    for(let i=0;i<engine.players.length;i++){
+      if(canRaid(engine,attackerIdx,i).ok&&(engine.players[i].cash||0)>=10){
+        cands.push({i,cash:engine.players[i].cash||0});
+      }
+    }
+    if(!cands.length)return -1;
+    cands.sort((a,b)=>b.cash-a.cash);
+    return cands[0].i;
+  },
 };
 
 /* ---- Zafer (VictoryChecker.cs) ---- */
@@ -507,11 +561,12 @@ export class Engine{
     this.difficulty=opts.difficulty||'normal'; // easy | normal | hard
     this.maxTurns=opts.maxTurns?Number(opts.maxTurns):null;
     this.teamMode=!!opts.teamMode;
+    this.raidsEnabled=opts.raidsEnabled!==false;
     this.board=new Board();
     const list=this.teamMode?orderTeamPlayers(players):players;
     this.players=list.map((p,i)=>({
       id:i+1,cash:START_CASH,pos:0,inIsland:false,islandTurns:0,ticket:false,bankrupt:false,isBot:false,
-      laps:0,cards:[],_lastStartBuildTurn:-1,_pendingStartBuild:false,
+      laps:0,cards:[],lastRaidTurn:0,_lastStartBuildTurn:-1,_pendingStartBuild:false,
       ...p,team:this.teamMode?p.team:null
     }));
     if(this.teamMode)this.board.setTeams(this.players);
@@ -529,6 +584,7 @@ export class Engine{
       sellToCover:async()=>null,
       startBuildPick:async()=>null,
       useCardPrompt:async()=>false,
+      botRaid:null,
       ...hooks};
   }
   get player(){return this.players[this.cur]}
@@ -569,7 +625,7 @@ export class Engine{
       players:this.players.map(p=>({
         id:p.id,name:p.name,color:p.color,tex:p.tex,isBot:p.isBot,origIsBot:p.origIsBot,team:p.team||null,
         cash:p.cash,pos:p.pos,inIsland:p.inIsland,islandTurns:p.islandTurns,
-        ticket:p.ticket,bankrupt:p.bankrupt,laps:p.laps||0,
+        ticket:p.ticket,bankrupt:p.bankrupt,laps:p.laps||0,lastRaidTurn:p.lastRaidTurn||0,
         cards:(p.cards||[]).map(c=>({uid:c.uid,id:c.id,key:c.key,trigger:c.trigger,icon:c.icon,title:c.title,shortTitle:c.shortTitle,desc:c.desc})),
         cashflow:p.cashflow||null,
       })),
@@ -600,7 +656,7 @@ export class Engine{
           return def?{uid:c.uid||this.cardUidSeq++,id:def.id,key:def.key,trigger:def.trigger,icon:def.icon,title:def.title,shortTitle:def.shortTitle,desc:def.desc}:null;
         }).filter(Boolean):[];
         Object.assign(p,{cash:Math.max(0,sp.cash??0),pos:sp.pos,inIsland:!!sp.inIsland,islandTurns:sp.islandTurns||0,
-          ticket:!!sp.ticket,bankrupt:!!sp.bankrupt,laps:Math.max(0,sp.laps||0),cards,
+          ticket:!!sp.ticket,bankrupt:!!sp.bankrupt,laps:Math.max(0,sp.laps||0),lastRaidTurn:Math.max(0,sp.lastRaidTurn||0),cards,
           _lastStartBuildTurn:-1,_pendingStartBuild:false,
           team:this.teamMode?(sp.team||p.team||null):null,cashflow:sp.cashflow||undefined});
       });
@@ -837,7 +893,19 @@ export class Engine{
     if(this.aborted)return;
     this.checkVictory();
     if(this.over){this.h.changed();return}
-    if(!dbl||p.inIsland||p.bankrupt){this.consec=0;this.advance()}
+    if(!dbl||p.inIsland||p.bankrupt){
+      if(p.isBot&&!p.bankrupt&&this.raidsEnabled){
+        const ti=Bot.pickRaidTarget(this,p.id-1,this.difficulty);
+        if(ti>=0){
+          if(this.h.botRaid)this.h.botRaid(p.id-1,ti);
+          else{
+            const rr=resolveRaid(this,p.id-1,ti);
+            if(rr.ok&&rr.stolen>0)this.log(`💰 ${p.name} yatırımcıları ${trAyrilma(this.players[ti].name)} ${formatK(rr.stolen)} çaldı!`);
+          }
+        }
+      }
+      this.consec=0;this.advance();
+    }
     else this.log(`✨ Çift attığı için ${p.name} tekrar zar atacak!`);
     this.checkVictory();this.h.changed();
   }

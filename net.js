@@ -242,4 +242,6 @@ export class OnlineClient {
   sendIntent(decisionId, action, extra = {}) { return this.send({ type: 'intent', decisionId, action, ...extra }); }
   sendAnimDone(seq) { return this.send({ type: 'anim_done', seq }); }
   sendInvestorCmd(cmd, investorId, targetSeat = -1) { return this.send({ type: 'investor_cmd', cmd, investorId, targetSeat }); }
+  sendRaidStart(targetSeat) { return this.send({ type: 'raid_start', targetSeat }); }
+  sendRaidDefend(raidId, raiderIdx = 0) { return this.send({ type: 'raid_defend', raidId, raiderIdx }); }
 }

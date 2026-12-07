@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 
 const GROUND_Y = -0.35;
-const BOARD_EDGE = 9.75; // tahta cercevesinin dis siniri (±9.4 + pay)
-const PILE_RX = 1.28, PILE_RZ = 2.08; // para yigini dislama elipsi
+const DECK_H = 0.14;
+const DECK_Y = GROUND_Y + DECK_H;
+const BOARD_EDGE = 9.65; // tahta cercevesinin dis siniri (±9.4 + pay)
+const PILE_RX = 1.05, PILE_RZ = 1.65; // iskele ustundeki para yigini dislama elipsi
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -257,50 +259,112 @@ export function createInvestors({
     sfx(name, pitch);
   }
 
-  /* ---- Para yigini konumlari & ev alani ---- */
-  const trayPos = pi => trays[pi].g.position;
-  function randomHomePoint(pi) {
-    const tp = trayPos(pi);
-    const [sx] = quad[pi];
-    // Para yigininin dis etrafinda (tahta tarafi haric genis halka)
-    for (let tries = 0; tries < 24; tries++) {
-      const ang = Math.random() * Math.PI * 2;
-      const rx = rand(1.55, 2.85), rz = rand(2.30, 3.20);
-      const x = tp.x + Math.cos(ang) * rx;
-      const z = tp.z + Math.sin(ang) * rz;
-      if (Math.abs(x) < BOARD_EDGE + 0.25 && Math.abs(z) < BOARD_EDGE + 0.25) continue;
-      if (Math.sign(x) !== sx) continue;
-      if (Math.abs(z) > 8.6) continue;
-      return new THREE.Vector3(x, GROUND_Y, z);
+  const timers = new Set();
+  function later(fn, ms) {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      if (!disposed) fn();
+    }, ms);
+    timers.add(id);
+    return id;
+  }
+
+  // Paylasimli efekt materyalleri (her parcacikta yeni materyal uretilmez)
+  const fxDustMat = new THREE.MeshBasicMaterial({ color: '#f3ebd8', transparent: true, opacity: 0.65, depthWrite: false });
+  const fxConfMats = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff85c0', '#fff4d2'].map(
+    c => new THREE.MeshBasicMaterial({ color: c })
+  );
+  const fxDropMats = {};
+  const fxSplatMats = {};
+  for (const [k, c] of Object.entries(FRUIT_COLORS)) {
+    fxDropMats[k] = new THREE.MeshBasicMaterial({ color: c });
+    fxSplatMats[k] = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.72, depthWrite: false });
+  }
+  let shadowOn = true;
+
+  /* ---- Iskele & para yigini konumlari ---- */
+  const trayPos = pi => trays[pi]?.g?.position || new THREE.Vector3(quad[pi][0] * 11.55, GROUND_Y, quad[pi][1] * 3.6);
+  const deckMeta = pi => trays[pi]?.deck || { halfW: 2.05, halfD: 2.55, topY: DECK_Y, pileOffX: -quad[pi][0] * 0.45 };
+  function pileWorldPos(pi) {
+    const tp = trayPos(pi), dm = deckMeta(pi);
+    return { x: tp.x + (dm.pileOffX || 0), z: tp.z };
+  }
+  function isOnDock(pi, x, z, margin = 0.05) {
+    if (!trays[pi] || players[pi]?.bankrupt) return false;
+    const tp = trayPos(pi), dm = deckMeta(pi);
+    return Math.abs(x - tp.x) <= dm.halfW + margin && Math.abs(z - tp.z) <= dm.halfD + margin;
+  }
+  function surfaceYAt(x, z) {
+    for (let i = 0; i < trays.length; i++) {
+      if (isOnDock(i, x, z, 0.08)) return deckMeta(i).topY;
     }
-    return new THREE.Vector3(tp.x + sx * 2.1, GROUND_Y, tp.z + rand(-1.5, 1.5));
+    return GROUND_Y;
+  }
+  function randomHomePoint(pi, slotHint = -1) {
+    const tp = trayPos(pi), dm = deckMeta(pi), sx = quad[pi][0];
+    const pw = pileWorldPos(pi);
+    // Iskelenin dis seridi ve on/arka kenarlari: temiz, duzenli durus noktaları
+    const slots = [
+      [sx * (dm.halfW - 0.55), -1.55],
+      [sx * (dm.halfW - 0.52), -0.65],
+      [sx * (dm.halfW - 0.50),  0.30],
+      [sx * (dm.halfW - 0.55),  1.30],
+      [sx * (dm.halfW - 1.15),  dm.halfD - 0.52],
+      [sx * (dm.halfW - 1.15), -(dm.halfD - 0.52)],
+      [sx * (dm.halfW - 0.62),  dm.halfD - 0.50],
+      [sx * (dm.halfW - 0.62), -(dm.halfD - 0.50)],
+      [sx * (dm.halfW - 1.75),  dm.halfD - 0.50],
+      [sx * (dm.halfW - 1.75), -(dm.halfD - 0.50)],
+    ];
+    if (slotHint >= 0) {
+      const [ox, oz] = slots[slotHint % slots.length];
+      return new THREE.Vector3(tp.x + ox + rand(-0.12, 0.12), dm.topY, tp.z + oz + rand(-0.12, 0.12));
+    }
+    for (let tries = 0; tries < 20; tries++) {
+      const [ox, oz] = slots[Math.floor(Math.random() * slots.length)];
+      const x = clamp(tp.x + ox + rand(-0.22, 0.22), tp.x - dm.halfW + 0.34, tp.x + dm.halfW - 0.34);
+      const z = clamp(tp.z + oz + rand(-0.22, 0.22), tp.z - dm.halfD + 0.34, tp.z + dm.halfD - 0.34);
+      const ex = (x - pw.x) / PILE_RX, ez = (z - pw.z) / PILE_RZ;
+      if (ex * ex + ez * ez < 1.15) continue;
+      return new THREE.Vector3(x, dm.topY, z);
+    }
+    return new THREE.Vector3(tp.x + sx * (dm.halfW - 0.55), dm.topY, tp.z + rand(-1.2, 1.2));
   }
 
   function randomEdgePoint(pi, towardPos) {
-    const tp = trayPos(pi);
-    const [sx] = quad[pi];
-    const dir = new THREE.Vector3(towardPos.x - tp.x, 0, towardPos.z - tp.z);
-    if (dir.lengthSq() < 0.01) dir.set(sx, 0, 0);
-    dir.normalize();
-    let x = tp.x + dir.x * (PILE_RX + 0.55) + rand(-0.4, 0.4);
-    let z = tp.z + dir.z * (PILE_RZ + 0.45) + rand(-0.4, 0.4);
-    if (Math.abs(x) < BOARD_EDGE + 0.25 && Math.abs(z) < BOARD_EDGE + 0.25) x = sx * (BOARD_EDGE + 0.55);
+    const tp = trayPos(pi), dm = deckMeta(pi), sx = quad[pi][0];
+    // Hedef iskelenin dis kenarina temiz bir yaklasma noktasi
+    const sideZ = towardPos.z >= tp.z ? 1 : -1;
+    const x = tp.x + sx * (dm.halfW + 0.42 + rand(-0.12, 0.18));
+    const z = tp.z + sideZ * rand(0.2, dm.halfD - 0.45);
     return new THREE.Vector3(x, GROUND_Y, z);
   }
 
-  // Tahtanin etrafindan dolasan yol noktasi dizisi (tahtanin icinden asla gecmez)
+  // Tahtanin dis cevresinden dolasan guvenli yol (su/tahta/para yigini icinden asla gecmez)
   function buildPath(from, to) {
     const sameSideX = Math.sign(from.x) === Math.sign(to.x) && Math.abs(from.x) > BOARD_EDGE && Math.abs(to.x) > BOARD_EDGE;
-    if (sameSideX) return [to.clone()];
-    // Karsi tarafa gecis: on (+10.6) veya arka (-10.6) kenardan dolas
-    const zFront = Math.abs(from.z - 10.6) + Math.abs(to.z - 10.6);
-    const zBack = Math.abs(from.z + 10.6) + Math.abs(to.z + 10.6);
-    const passZ = zFront <= zBack ? 10.7 + rand(-0.35, 0.45) : -10.7 + rand(-0.45, 0.35);
-    const sx0 = Math.sign(from.x) || 1;
-    const sx1 = Math.sign(to.x) || 1;
+    const laneX0 = (Math.sign(from.x) || 1) * (BOARD_EDGE + 4.45);
+    const laneX1 = (Math.sign(to.x) || 1) * (BOARD_EDGE + 4.45);
+    if (sameSideX) {
+      // Ayni kenardaki iki iskele arasi: dis koridordan gec ki diger para yiginina takilmasin
+      if (Math.abs(from.z - to.z) > 2.2) {
+        return [
+          new THREE.Vector3(laneX0, GROUND_Y, from.z),
+          new THREE.Vector3(laneX0, GROUND_Y, to.z),
+          to.clone(),
+        ];
+      }
+      return [to.clone()];
+    }
+    // Karsi kenara gecis: tahtanin on (+10.5) veya arka (-10.5) dis koridorundan dolas
+    const zFront = Math.abs(from.z - 10.55) + Math.abs(to.z - 10.55);
+    const zBack = Math.abs(from.z + 10.55) + Math.abs(to.z + 10.55);
+    const passZ = zFront <= zBack ? 10.55 + rand(-0.25, 0.25) : -10.55 + rand(-0.25, 0.25);
     return [
-      new THREE.Vector3(sx0 * (BOARD_EDGE + 1.45), GROUND_Y, passZ),
-      new THREE.Vector3(sx1 * (BOARD_EDGE + 1.45), GROUND_Y, passZ),
+      new THREE.Vector3(laneX0, GROUND_Y, from.z),
+      new THREE.Vector3(laneX0, GROUND_Y, passZ),
+      new THREE.Vector3(laneX1, GROUND_Y, passZ),
+      new THREE.Vector3(laneX1, GROUND_Y, to.z),
       to.clone(),
     ];
   }
@@ -322,25 +386,25 @@ export function createInvestors({
     const limbMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.92), roughness: 0.88, metalness: 0.0 });
 
     const body = new THREE.Mesh(geo.bean, bodyMat);
-    body.castShadow = true; body.receiveShadow = true;
+    body.castShadow = shadowOn; body.receiveShadow = true;
     rig.add(body);
 
-    // Kollar
+    // Kollar (performans: kucuk uzuvlar golge dokmez)
     const armL = new THREE.Group(); armL.position.set(-0.175, 0.31, 0.01);
-    const armLM = new THREE.Mesh(geo.arm, limbMat); armLM.castShadow = true; armL.add(armLM);
+    const armLM = new THREE.Mesh(geo.arm, limbMat); armL.add(armLM);
     armL.rotation.z = -0.26; rig.add(armL);
 
     const armR = new THREE.Group(); armR.position.set(0.175, 0.31, 0.01);
-    const armRM = new THREE.Mesh(geo.arm, limbMat); armRM.castShadow = true; armR.add(armRM);
+    const armRM = new THREE.Mesh(geo.arm, limbMat); armR.add(armRM);
     armR.rotation.z = 0.26; rig.add(armR);
 
     // Bacaklar
     const legL = new THREE.Group(); legL.position.set(-0.072, 0.142, 0);
-    const legLM = new THREE.Mesh(geo.leg, limbMat); legLM.castShadow = true; legL.add(legLM);
+    const legLM = new THREE.Mesh(geo.leg, limbMat); legL.add(legLM);
     rig.add(legL);
 
     const legR = new THREE.Group(); legR.position.set(0.072, 0.142, 0);
-    const legRM = new THREE.Mesh(geo.leg, limbMat); legRM.castShadow = true; legR.add(legRM);
+    const legRM = new THREE.Mesh(geo.leg, limbMat); legR.add(legRM);
     rig.add(legR);
 
     // Gozler + goz kapaklari + kaslar
@@ -387,14 +451,14 @@ export function createInvestors({
     mouthOpen.visible = false;
     rig.add(mouthOpen);
 
-    // Aksesuarlar
+    // Aksesuarlar (golge dokmez -> draw/shadow maliyeti dusuk)
     const accType = ACC_TYPES[variant % ACC_TYPES.length];
     const accColor = matAccCap[(teamIdx + variant) % matAccCap.length];
     if (accType === 'cap_pack') {
-      const dome = new THREE.Mesh(geo.capDome, accColor); dome.position.y = 0.495; dome.castShadow = true; rig.add(dome);
+      const dome = new THREE.Mesh(geo.capDome, accColor); dome.position.y = 0.495; rig.add(dome);
       const brim = new THREE.Mesh(geo.capBrim, accColor); brim.position.set(0, 0.515, 0.095); brim.rotation.x = 0.14; rig.add(brim);
     } else if (accType === 'beanie_pack') {
-      const dome = new THREE.Mesh(geo.beanieDome, accColor); dome.position.y = 0.49; dome.castShadow = true; rig.add(dome);
+      const dome = new THREE.Mesh(geo.beanieDome, accColor); dome.position.y = 0.49; rig.add(dome);
       const cuff = new THREE.Mesh(geo.beanieCuff, matPom); cuff.position.y = 0.51; rig.add(cuff);
       const pom = new THREE.Mesh(geo.pom, matPom); pom.position.y = 0.675; rig.add(pom);
     } else if (accType === 'bandana') {
@@ -403,12 +467,12 @@ export function createInvestors({
       const t1 = new THREE.Mesh(geo.bandanaTail, bm); t1.position.set(-0.022, 0.505, -0.155); t1.rotation.set(0.32, 0, -0.25); rig.add(t1);
       const t2 = new THREE.Mesh(geo.bandanaTail, bm); t2.position.set(0.022, 0.505, -0.155); t2.rotation.set(0.38, 0, 0.28); rig.add(t2);
     } else if (accType === 'explorer') {
-      const br = new THREE.Mesh(geo.explorerBrim, matExplorer); br.position.y = 0.535; br.castShadow = true; rig.add(br);
-      const cr = new THREE.Mesh(geo.explorerCrown, matExplorer); cr.position.y = 0.585; cr.castShadow = true; rig.add(cr);
+      const br = new THREE.Mesh(geo.explorerBrim, matExplorer); br.position.y = 0.535; rig.add(br);
+      const cr = new THREE.Mesh(geo.explorerCrown, matExplorer); cr.position.y = 0.585; rig.add(cr);
       const band = new THREE.Mesh(geo.bandana, accColor); band.scale.setScalar(0.86); band.position.y = 0.548; rig.add(band);
     }
     if (accType === 'cap_pack' || accType === 'beanie_pack' || accType === 'pack') {
-      const pk = new THREE.Mesh(geo.packBody, matPack); pk.position.set(0, 0.295, -0.175); pk.castShadow = true; rig.add(pk);
+      const pk = new THREE.Mesh(geo.packBody, matPack); pk.position.set(0, 0.295, -0.175); rig.add(pk);
       const po = new THREE.Mesh(geo.packPocket, matPackPocket); po.position.set(0, 0.265, -0.228); rig.add(po);
     }
 
@@ -435,7 +499,7 @@ export function createInvestors({
     const chub = rand(0.95, 1.07);
     rig.scale.set(sc * chub, sc, sc * chub);
 
-    return { g, rig, bodyMat, limbMat, armL, armR, legL, legR, lids, brows, mouthArc, mouthOpen, ring, bubble, hit, baseScale: sc, chub };
+    return { g, rig, body, bodyMat, limbMat, armL, armR, legL, legR, lids, brows, mouthArc, mouthOpen, ring, bubble, hit, baseScale: sc, chub };
   }
 
   // Toplam 20 yatirimci: 2-4 oyuncu arasinda dengeli paylastirilir (veya kayitli takimlar geri yuklenir)
@@ -457,7 +521,7 @@ export function createInvestors({
     const k = perTeamVariant[pi]++;
     {
       const m = buildInvestorMesh(pi, k);
-      const pos = randomHomePoint(pi);
+      const pos = randomHomePoint(pi, k);
       m.g.position.copy(pos);
       m.g.rotation.y = Math.atan2(trayPos(pi).x - pos.x, trayPos(pi).z - pos.z);
       root.add(m.g);
@@ -467,10 +531,12 @@ export function createInvestors({
         team: pi,
         oldTeam: pi,
         ...m,
-        state: 'idle', // idle | walk | admire | chat | sit | harass | fight | return | defect | tumble | cheer
+        state: 'idle', // idle | walk | admire | chat | sit | harass | fight | return | defect | tumble
         mood: 'happy',
-        stateTimer: rand(0.8, 3.2),
+        stateTimer: rand(1.0, 3.4),
         waypoints: [],
+        stuckTimer: 0,
+        lastDist: 99,
         targetTeam: -1,
         targetInv: null,
         chatPeer: null,
@@ -550,75 +616,80 @@ export function createInvestors({
   function makeFruitMesh(kind) {
     const g = new THREE.Group();
     if (kind === 'banana') {
-      const m = new THREE.Mesh(geo.banana, fMats.banana); m.castShadow = true; g.add(m);
+      const m = new THREE.Mesh(geo.banana, fMats.banana); g.add(m);
     } else if (kind === 'apple') {
-      const m = new THREE.Mesh(geo.apple, fMats.apple); m.castShadow = true; g.add(m);
+      const m = new THREE.Mesh(geo.apple, fMats.apple); g.add(m);
       const st = new THREE.Mesh(geo.stem, fMats.stem); st.position.y = 0.075; g.add(st);
       const lf = new THREE.Mesh(geo.leaf, fMats.leaf); lf.position.set(0.025, 0.085, 0); lf.rotation.z = -0.3; g.add(lf);
     } else if (kind === 'orange') {
-      const m = new THREE.Mesh(geo.orange, fMats.orange); m.castShadow = true; g.add(m);
+      const m = new THREE.Mesh(geo.orange, fMats.orange); g.add(m);
       const lf = new THREE.Mesh(geo.leaf, fMats.leaf); lf.position.set(0.015, 0.075, 0); g.add(lf);
     } else {
-      const r = new THREE.Mesh(geo.melonRind, fMats.melonRind); r.castShadow = true; g.add(r);
+      const r = new THREE.Mesh(geo.melonRind, fMats.melonRind); g.add(r);
       const fl = new THREE.Mesh(geo.melonFlesh, fMats.melonFlesh); g.add(fl);
     }
     g.scale.setScalar(1.25);
     return g;
   }
 
-  function spawnDust(pos, count = 4) {
+  function spawnDust(pos, count = 3) {
+    if (particles.length > 60) return;
+    const baseY = surfaceYAt(pos.x, pos.z);
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(geo.dust, new THREE.MeshBasicMaterial({ color: '#f3ebd8', transparent: true, opacity: 0.72, depthWrite: false }));
-      m.position.set(pos.x + rand(-0.22, 0.22), GROUND_Y + 0.18 + rand(0, 0.16), pos.z + rand(-0.22, 0.22));
-      const sc = rand(0.7, 1.3);
+      const m = new THREE.Mesh(geo.dust, fxDustMat);
+      m.position.set(pos.x + rand(-0.22, 0.22), baseY + 0.16 + rand(0, 0.14), pos.z + rand(-0.22, 0.22));
+      const sc = rand(0.65, 1.15);
       m.scale.setScalar(sc);
       fxRoot.add(m);
       particles.push({
-        m, vx: rand(-0.9, 0.9), vy: rand(0.6, 1.5), vz: rand(-0.9, 0.9),
-        grav: 0.8, life: 0.65, age: 0, grow: 1.5, baseSc: sc, floorY: GROUND_Y + 0.02,
+        m, vx: rand(-0.8, 0.8), vy: rand(0.5, 1.3), vz: rand(-0.8, 0.8),
+        grav: 0.8, life: 0.55, age: 0, grow: 1.3, baseSc: sc, floorY: baseY + 0.02,
       });
     }
   }
 
-  function spawnConfetti(pos, count = 18, baseY = GROUND_Y) {
-    const pal = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff85c0', '#fff4d2'];
-    for (let i = 0; i < count; i++) {
-      const col = pal[Math.floor(Math.random() * pal.length)];
-      const m = new THREE.Mesh(geo.confetti, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.98 }));
-      m.position.set(pos.x + rand(-0.6, 0.6), baseY + 0.55 + rand(0, 0.45), pos.z + rand(-0.6, 0.6));
+  function spawnConfetti(pos, count = 14, baseY = DECK_Y) {
+    if (disposed) return;
+    const cap = Math.min(count, Math.max(0, 80 - particles.length));
+    for (let i = 0; i < cap; i++) {
+      const mt = fxConfMats[Math.floor(Math.random() * fxConfMats.length)];
+      const m = new THREE.Mesh(geo.confetti, mt);
+      m.position.set(pos.x + rand(-0.7, 0.7), baseY + 0.55 + rand(0, 0.45), pos.z + rand(-0.7, 0.7));
       fxRoot.add(m);
       particles.push({
-        m, vx: rand(-1.9, 1.9), vy: rand(2.2, 4.4), vz: rand(-1.9, 1.9),
-        grav: 3.6, life: rand(1.3, 2.1), age: 0, grow: 0, baseSc: rand(0.85, 1.35),
-        spin: new THREE.Vector3(rand(6, 14), rand(6, 14), rand(6, 14)),
+        m, vx: rand(-1.7, 1.7), vy: rand(2.1, 4.0), vz: rand(-1.7, 1.7),
+        grav: 3.6, life: rand(1.1, 1.8), age: 0, grow: 0, baseSc: rand(0.85, 1.25),
+        spin: new THREE.Vector3(rand(6, 13), rand(6, 13), rand(6, 13)),
         floorY: baseY + 0.025,
       });
     }
   }
 
   function spawnSplat(pos, kind) {
-    const col = FRUIT_COLORS[kind] || '#f58624';
-    // Yere leke
-    const m = new THREE.Mesh(geo.splat, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, depthWrite: false }));
-    m.position.set(pos.x + rand(-0.1, 0.1), GROUND_Y + 0.014, pos.z + rand(-0.1, 0.1));
+    const baseY = surfaceYAt(pos.x, pos.z);
+    const sm = fxSplatMats[kind] || fxSplatMats.orange;
+    const dm = fxDropMats[kind] || fxDropMats.orange;
+    const m = new THREE.Mesh(geo.splat, sm);
+    m.position.set(pos.x + rand(-0.1, 0.1), baseY + 0.014, pos.z + rand(-0.1, 0.1));
     m.rotation.y = rand(0, Math.PI * 2);
-    const sc = rand(0.85, 1.35);
+    const sc = rand(0.8, 1.2);
     m.scale.set(sc, 1, sc * rand(0.8, 1.2));
     fxRoot.add(m);
-    splats.push({ m, age: 0, life: rand(4.5, 6.5) });
-    while (splats.length > 26) {
+    splats.push({ m, age: 0, life: rand(3.5, 5.0), baseSc: sc });
+    while (splats.length > 16) {
       const old = splats.shift();
-      fxRoot.remove(old.m); old.m.material.dispose();
+      fxRoot.remove(old.m);
     }
-    // Sicrama parcalari
-    for (let i = 0; i < 6; i++) {
-      const d = new THREE.Mesh(geo.drop, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95 }));
-      d.position.set(pos.x, GROUND_Y + 0.35, pos.z);
-      fxRoot.add(d);
-      particles.push({
-        m: d, vx: rand(-2.0, 2.0), vy: rand(1.4, 3.0), vz: rand(-2.0, 2.0),
-        grav: 8.5, life: 0.65, age: 0, grow: -0.6, baseSc: 1,
-      });
+    if (particles.length < 70) {
+      for (let i = 0; i < 4; i++) {
+        const d = new THREE.Mesh(geo.drop, dm);
+        d.position.set(pos.x, baseY + 0.32, pos.z);
+        fxRoot.add(d);
+        particles.push({
+          m: d, vx: rand(-1.8, 1.8), vy: rand(1.3, 2.6), vz: rand(-1.8, 1.8),
+          grav: 8.5, life: 0.55, age: 0, grow: -0.7, baseSc: 1, floorY: baseY + 0.02,
+        });
+      }
     }
   }
 
@@ -670,16 +741,17 @@ export function createInvestors({
   /* ---- Komutlar: Rahatsiz et / Ekibi gonder / Geri cagir ---- */
   function sendToHarass(inv, targetTeam) {
     if (!inv || isAlly(inv.team, targetTeam) || targetTeam < 0 || targetTeam >= players.length) return false;
-    if (players[targetTeam]?.bankrupt) return false;
+    if (players[inv.team]?.bankrupt || players[targetTeam]?.bankrupt) return false;
     inv.state = 'harass';
     inv.mood = 'harass';
     inv.targetTeam = targetTeam;
     inv.targetInv = null;
-    inv.fightTimer = rand(8.0, 12.0);
-    inv.throwCd = rand(0.7, 1.4);
+    inv.fightTimer = rand(5.5, 7.5);
+    inv.throwCd = rand(0.8, 1.4);
+    inv.stuckTimer = 0;
     const dest = randomEdgePoint(targetTeam, inv.g.position);
     inv.waypoints = buildPath(inv.g.position, dest);
-    showBubble(inv, 'angry', 2.0);
+    showBubble(inv, 'angry', 1.8);
     addTension(inv.team, targetTeam, 10);
     playSfx('invGrumble', rand(0.95, 1.15));
     return true;
@@ -828,8 +900,8 @@ export function createInvestors({
     });
 
     if (confetti) {
-      spawnConfetti(trayPos(teamIdx), 22, GROUND_Y);
-      setTimeout(() => spawnConfetti(trayPos(teamIdx), 16, GROUND_Y), 550);
+      spawnConfetti(trayPos(teamIdx), 16, deckMeta(teamIdx).topY);
+      later(() => spawnConfetti(trayPos(teamIdx), 12, deckMeta(teamIdx).topY), 480);
     }
     playSfx(bigSound ? 'invParty' : 'invCheer', rand(0.95, 1.12));
   }
@@ -855,125 +927,38 @@ export function createInvestors({
     if (team.length) playSfx('invGrumble', rand(0.88, 1.04));
   }
 
-  // Poz kamerasi sahnesi: alan oyuncunun 3-4 taraftari arkada/yanda kosup sevinir; kaybedende 2-3 taraftar uzgun durur
-  function endPoseCameo() {
-    for (const inv of investors) {
-      if (!inv.poseCameo) continue;
-      const home = inv.poseCameo.homePos;
-      inv.poseCameo = null;
-      inv.cheerPeer = null;
-      inv.rig.rotation.set(0, 0, 0);
-      inv.rig.position.set(0, 0, 0);
-      inv.g.position.copy(home);
-      inv.g.position.y = GROUND_Y;
-      inv.state = 'idle';
-      inv.stateTimer = rand(0.8, 2.2);
-      inv.waypoints = [];
-    }
-  }
-
-  function startPoseCameo(player, mode, camPos, { isBuyout = false, topY = 0.1 } = {}) {
-    endPoseCameo();
-    if (!enabled || !player?.mesh) return;
+  // Poz kamerasi ve zafer kutlamasi: yatirimcilar tahta/denize isinlanmaz, kendi iskelelerinde temiz tepki verir
+  function endPoseCameo() {}
+  function startPoseCameo(player, mode, _camPos, { isBuyout = false } = {}) {
+    if (!enabled || !player) return;
     const pi = player.id - 1;
-    const count = mode === 'cheer' ? 4 : 3;
-    const pool = investors.filter(o => o.team === pi && o.state !== 'defect').slice(0, count);
-    if (!pool.length) return;
-
-    const base = player.mesh.position;
-    const toCam = new THREE.Vector3(camPos.x - base.x, 0, camPos.z - base.z);
-    if (toCam.lengthSq() < 0.001) toCam.set(0, 0, 1);
-    toCam.normalize();
-    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toCam).normalize();
-    const faceYaw = Math.atan2(toCam.x, toCam.z);
-
-    // Piyonun arkasinda ve yanlarinda yerlesim (yuzu/vucudu asla kapatmaz, tam boy gorunur)
-    const slots = mode === 'cheer'
-      ? [[-1.18, 1.05], [-0.62, 1.35], [0.62, 1.35], [1.18, 1.05]]
-      : [[-0.95, 1.10], [0.95, 1.10], [-0.45, 1.40]];
-    const cheerStyles = isBuyout ? ['taunt', 'flip', 'highfive', 'spin'] : ['hop', 'flip', 'spin', 'highfive'];
-
-    pool.forEach((inv, idx) => {
-      const [side, back] = slots[idx % slots.length];
-      const target = new THREE.Vector3(
-        base.x + right.x * side - toCam.x * back,
-        topY,
-        base.z + right.z * side - toCam.z * back
-      );
-      // Kosarak sahneye giris baslangici (biraz daha arkadan)
-      const start = new THREE.Vector3(
-        target.x - toCam.x * 1.15 + right.x * (side * 0.25),
-        topY,
-        target.z - toCam.z * 1.15 + right.z * (side * 0.25)
-      );
-      const homePos = inv.g.position.clone();
-      inv.poseCameo = {
-        mode, target, y: topY, homePos,
-        yaw: faceYaw + (side > 0 ? -0.18 : 0.18),
-        arrived: false,
-      };
-      inv.g.position.copy(start);
-      inv.g.rotation.y = Math.atan2(target.x - start.x, target.z - start.z);
-      inv.g.visible = true;
-      inv.waypoints = [];
-      inv.cheerPeer = null;
-      inv.tauntYaw = null;
-
-      if (mode === 'cheer') {
-        inv.cheerStyle = cheerStyles[idx % cheerStyles.length];
-        inv.cheerDelay = idx * 0.08;
-        inv.cheerTimer = 4.0;
-        inv.sadTimer = 0; inv.angryTimer = 0;
-        inv.mood = 'happy';
-        inv.cheerPhase = rand(0, Math.PI * 2);
-        showBubble(inv, isBuyout && idx === 0 ? 'taunt' : (idx % 2 === 0 ? 'cheer' : 'money'), 2.5);
-      } else {
-        inv.cheerTimer = 0;
-        inv.sadTimer = 3.5;
-        inv.angryTimer = 0;
-        inv.mood = 'sad';
-        showBubble(inv, 'sad', 2.6);
-      }
-    });
-
-    if (mode === 'cheer' && pool.length >= 2) {
-      const h = pool.find(o => o.cheerStyle === 'highfive');
-      if (h) {
-        const mate = pool.find(o => o !== h && o.poseCameo);
-        if (mate) h.cheerPeer = mate;
-      }
-      if (isBuyout) spawnConfetti(base, 18, topY);
+    if (mode === 'cheer') {
+      triggerTeamCheer(pi, {
+        dur: isBuyout ? 2.6 : 2.0,
+        bubble: isBuyout ? 'taunt' : 'cheer',
+        styles: isBuyout ? ['taunt', 'flip', 'spin', 'hop'] : ['hop', 'spin', 'highfive'],
+        confetti: isBuyout,
+      });
+    } else {
+      triggerTeamSad(pi, 2.2, true);
     }
   }
 
-  // Kazanan oyuncu etrafinda tum yatirimcilarla zafer kutlamasi
-  function onVictory(winner, topY = 0.1) {
-    endPoseCameo();
-    if (!enabled || !winner?.mesh) return;
-    const base = winner.mesh.position;
-    const styles = ['flip', 'spin', 'hop', 'highfive', 'taunt'];
-    investors.forEach((inv, idx) => {
-      const ringIdx = idx < 10 ? 0 : 1;
-      const inRing = ringIdx === 0 ? idx : idx - 10;
-      const totalInRing = ringIdx === 0 ? 10 : Math.max(1, investors.length - 10);
-      const ang = (inRing / totalInRing) * Math.PI * 2 + ringIdx * 0.35;
-      const rad = ringIdx === 0 ? 1.35 : 2.15;
-      const target = new THREE.Vector3(base.x + Math.cos(ang) * rad, topY, base.z + Math.sin(ang) * rad);
-      const start = new THREE.Vector3(base.x + Math.cos(ang) * (rad + 1.8), topY, base.z + Math.sin(ang) * (rad + 1.8));
-      inv.g.position.copy(start);
-      inv.victoryTarget = { target, y: topY, yaw: Math.atan2(base.x - target.x, base.z - target.z), arrived: false };
-      inv.state = 'idle';
-      inv.waypoints = [];
-      inv.sadTimer = 0; inv.angryTimer = 0;
-      inv.cheerStyle = styles[idx % styles.length];
-      inv.cheerDelay = (idx % 5) * 0.1;
-      inv.cheerTimer = 999;
-      inv.mood = 'happy';
-      if (idx % 2 === 0) showBubble(inv, idx % 4 === 0 ? 'cheer' : 'heart', 6.0);
-    });
-    spawnConfetti(base, 36, topY);
-    setTimeout(() => spawnConfetti(base, 28, topY), 900);
-    playSfx('invParty', 1.05);
+  // Kazanan oyuncu (2v2'de kazanan takim) iskelelerinde zafer kutlamasi yapar
+  function onVictory(winner) {
+    if (!enabled || !winner) return;
+    const wi = winner.id - 1;
+    for (let i = 0; i < players.length; i++) {
+      if (isAlly(wi, i)) {
+        triggerTeamCheer(i, {
+          dur: 12.0, bubble: 'cheer', styles: ['flip', 'spin', 'hop', 'highfive'],
+          confetti: true, bigSound: i === wi,
+        });
+        later(() => spawnConfetti(trayPos(i), 18, deckMeta(i).topY), 800);
+      } else {
+        triggerTeamSad(i, 6.0, false);
+      }
+    }
   }
 
   /* ---- Oyun olaylarini dinleme (core.js'e dokunmaz, yalnizca tepki) ---- */
@@ -1086,14 +1071,33 @@ export function createInvestors({
 
   function onBankrupt(p) {
     const pi = p.id - 1;
+    // Iflas eden oyuncuya saldiranlari hemen eve geri cagir
+    for (const inv of investors) {
+      if ((inv.state === 'harass' || inv.state === 'fight') && inv.targetTeam === pi) {
+        recallInvestor(inv, false);
+      }
+    }
     const active = players.map((pl, i) => ({ pl, i })).filter(x => x.i !== pi && !x.pl.bankrupt)
-      .sort((a, b) => getNetWorth(b.pl) - getNetWorth(a.pl));
+      .sort((a, b) => (isAlly(pi, b.i) ? 1 : 0) - (isAlly(pi, a.i) ? 1 : 0) || getNetWorth(b.pl) - getNetWorth(a.pl));
     if (!active.length) return;
     const mine = investors.filter(o => o.team === pi);
     if (!mine.length) return;
     mine.forEach((inv, idx) => {
+      // Devam eden kavga/devrilme durumunu temizle
+      inv.tumbleTimer = 0; inv.fightTimer = 0; inv.targetInv = null;
+      inv.rig.rotation.set(0, 0, 0); inv.rig.position.y = 0;
       const target = active[idx % active.length].i;
-      defectInvestors(pi, 1, target, true);
+      inv.oldTeam = inv.team;
+      inv.team = target;
+      inv.state = 'defect';
+      inv.mood = 'defect';
+      inv.targetTeam = target;
+      inv.fromColor.copy(inv.bodyMat.color);
+      const tc = teamColors[target].clone(); tc.offsetHSL(0, 0, inv.colorShade);
+      inv.toColor.copy(tc);
+      inv.colorBlend = 0;
+      inv.waypoints = buildPath(inv.g.position, randomHomePoint(target));
+      showBubble(inv, 'sad', 2.2);
     });
     const msg = `${iyelik(shortName(p))} tüm yatırımcıları diğer oyunculara dağıldı!`;
     log(`🔁 ${msg}`);
@@ -1153,7 +1157,8 @@ export function createInvestors({
           <button class="im-act ghost" data-act="close">Kapat</button>
         </div>`;
     } else {
-      const refIdx = Math.max(0, players.findIndex(pl => !pl.isBot));
+      const seatRef = getControlledSeat ? getControlledSeat() : players.findIndex(pl => !pl.isBot);
+      const refIdx = seatRef >= 0 ? seatRef : 0;
       const allyRef = isAlly(refIdx, inv.team);
       const tVal = Math.round((tension[refIdx] && tension[refIdx][inv.team]) || 0);
       const rel = allyRef ? 'Takım Arkadaşı · Dost' : (tVal >= 55 ? 'Kötü / Gergin' : tVal >= 30 ? 'Mesafeli' : 'Sakin');
@@ -1202,17 +1207,28 @@ export function createInvestors({
     menuEl.style.top = top + 'px';
   }
 
-  // Pointer tiklama algilama (OrbitControls suruklemesi tik sayilmaz)
+  // Pointer tiklama algilama (OrbitControls suruklemesi tik sayilmaz; diger araclari ezmez)
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   let downPos = null;
+  let cursorOwned = false;
 
   const onPointerMove = e => {
-    if (disposed || !enabled || (isBlocked && isBlocked())) return;
-    ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    if (disposed || !enabled || (isBlocked && isBlocked())) {
+      if (cursorOwned) { renderer.domElement.style.cursor = ''; cursorOwned = false; }
+      return;
+    }
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const over = ray.intersectObjects(hitMeshes, false).length > 0;
-    renderer.domElement.style.cursor = over ? 'pointer' : '';
+    if (over) {
+      renderer.domElement.style.cursor = 'pointer';
+      cursorOwned = true;
+    } else if (cursorOwned) {
+      renderer.domElement.style.cursor = '';
+      cursorOwned = false;
+    }
   };
 
   const onPointerDown = e => {
@@ -1266,29 +1282,35 @@ export function createInvestors({
     return best;
   }
 
-  addEventListener('keydown', e => { if (e.key === 'Escape' && selected) closeMenu(); });
-
-  /* ---- Kendiliginden catisma / barisma zamanlayicilari ---- */
-  let autoDramaTimer = 6.5;
-  let peaceTimer = 9.0;
+  const onKeyDown = e => { if (e.key === 'Escape' && selected) closeMenu(); };
+  addEventListener('keydown', onKeyDown);
 
   function pickNextIdle(inv) {
+    // Iskelesinden uzaktaysa once guvenle kendi iskelesine donsun
+    if (!isOnDock(inv.team, inv.g.position.x, inv.g.position.z, 0.25)) {
+      inv.state = 'return';
+      inv.mood = 'calm';
+      inv.waypoints = buildPath(inv.g.position, randomHomePoint(inv.team));
+      inv.stuckTimer = 0;
+      return;
+    }
     const r = Math.random();
-    if (r < 0.34) {
-      // Para yigini etrafinda rastgele yurume
+    if (r < 0.28) {
+      // Kendi iskelesinde kisa yuruyus
       inv.state = 'walk';
       inv.mood = 'happy';
       inv.waypoints = [randomHomePoint(inv.team)];
-      inv.stateTimer = rand(2.5, 5.0);
-    } else if (r < 0.56) {
+      inv.stuckTimer = 0;
+      inv.stateTimer = rand(2.5, 4.8);
+    } else if (r < 0.54) {
       // Parayi hayranlikla seyret
       inv.state = 'admire';
       inv.mood = 'happy';
-      inv.stateTimer = rand(2.2, 4.2);
-      if (Math.random() < 0.25) showBubble(inv, 'money', 1.6);
+      inv.stateTimer = rand(2.4, 4.6);
+      if (Math.random() < 0.22) showBubble(inv, 'money', 1.5);
     } else if (r < 0.74) {
-      // Arkadasiyla sohbet
-      const peers = investors.filter(o => o !== inv && o.team === inv.team && (o.state === 'idle' || o.state === 'admire' || o.state === 'chat'));
+      // Ayni iskeledeki arkadasiyla sohbet
+      const peers = investors.filter(o => o !== inv && o.team === inv.team && isOnDock(inv.team, o.g.position.x, o.g.position.z, 0.3) && (o.state === 'idle' || o.state === 'admire' || o.state === 'chat'));
       if (peers.length) {
         const peer = peers[Math.floor(Math.random() * peers.length)];
         inv.chatPeer = peer;
@@ -1296,64 +1318,71 @@ export function createInvestors({
         inv.mood = 'happy';
         inv.stateTimer = rand(2.5, 4.5);
       } else {
-        inv.state = 'idle'; inv.stateTimer = rand(1.5, 3.0);
+        inv.state = 'idle'; inv.stateTimer = rand(1.8, 3.6);
       }
     } else if (r < 0.88) {
       // Sakin oturma
       inv.state = 'sit';
       inv.mood = 'sit';
-      inv.stateTimer = rand(3.5, 6.5);
-      if (Math.random() < 0.28) showBubble(inv, 'sleep', 2.0);
+      inv.stateTimer = rand(3.5, 6.2);
+      if (Math.random() < 0.24) showBubble(inv, 'sleep', 1.8);
     } else {
       // Durup etrafa bakma
       inv.state = 'idle';
       inv.mood = 'calm';
-      inv.stateTimer = rand(1.6, 3.4);
+      inv.stateTimer = rand(2.0, 3.8);
     }
   }
 
-  /* ---- Fiziksel sinirlar: tahta ve para yigini disinda tut, ic ice gecmeyi onle ---- */
+  /* ---- Fiziksel sinirlar: tahta ve para yigini disinda, kendi iskelesinde tut ---- */
   function enforceBounds(inv, dt) {
     const p = inv.g.position;
-    p.y = GROUND_Y;
+    const onMission = inv.state === 'harass' || inv.state === 'fight' || inv.state === 'return' || inv.state === 'defect' || inv.state === 'tumble';
+    // Sakin durumdayken kendi iskelesinin kenarlarindan asla disari tasma
+    if (!onMission && !players[inv.team]?.bankrupt) {
+      const tp = trayPos(inv.team), dm = deckMeta(inv.team);
+      p.x = clamp(p.x, tp.x - dm.halfW + 0.28, tp.x + dm.halfW - 0.28);
+      p.z = clamp(p.z, tp.z - dm.halfD + 0.28, tp.z + dm.halfD - 0.28);
+    }
     // Para yiginlarindan disari it
     for (let i = 0; i < trays.length; i++) {
-      const tp = trayPos(i);
-      const dx = p.x - tp.x, dz = p.z - tp.z;
+      const pw = pileWorldPos(i);
+      const dx = p.x - pw.x, dz = p.z - pw.z;
       const ex = dx / PILE_RX, ez = dz / PILE_RZ;
       const d2 = ex * ex + ez * ez;
       if (d2 < 1.0) {
         const d = Math.sqrt(d2) || 0.01;
-        p.x = tp.x + (ex / d) * PILE_RX * 1.03;
-        p.z = tp.z + (ez / d) * PILE_RZ * 1.03;
+        p.x = pw.x + (ex / d) * PILE_RX * 1.04;
+        p.z = pw.z + (ez / d) * PILE_RZ * 1.04;
       }
     }
     // Tahtanin icinden gecmesin
     if (Math.abs(p.x) < BOARD_EDGE && Math.abs(p.z) < BOARD_EDGE) {
       const penX = BOARD_EDGE - Math.abs(p.x);
       const penZ = BOARD_EDGE - Math.abs(p.z);
-      if (penX < penZ) p.x = (Math.sign(p.x) || 1) * (BOARD_EDGE + 0.05);
-      else p.z = (Math.sign(p.z) || 1) * (BOARD_EDGE + 0.05);
+      if (penX < penZ) p.x = (Math.sign(p.x) || 1) * (BOARD_EDGE + 0.06);
+      else p.z = (Math.sign(p.z) || 1) * (BOARD_EDGE + 0.06);
     }
     // Dunya siniri
     p.x = clamp(p.x, -15.5, 15.5);
-    p.z = clamp(p.z, -13.2, 13.2);
+    p.z = clamp(p.z, -12.6, 12.6);
+    // Zemin/iskele yuksekligine yumusak otur
+    const targetY = surfaceYAt(p.x, p.z);
+    p.y = lerp(p.y, targetY, clamp(dt * 14, 0, 1));
   }
 
   function applySeparation(dt) {
     const minDist = 0.56;
     for (let i = 0; i < investors.length; i++) {
       const a = investors[i];
-      if (a.poseCameo) continue;
       for (let j = i + 1; j < investors.length; j++) {
         const b = investors[j];
-        if (b.poseCameo) continue;
         const dx = a.g.position.x - b.g.position.x;
         const dz = a.g.position.z - b.g.position.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > 0.0001 && d2 < minDist * minDist) {
           const d = Math.sqrt(d2);
-          const push = (minDist - d) * 0.5 * Math.min(1, dt * 8);
+          const push = (minDist - d) * 0.5 * Math.min(1, dt * 10);
           const nx = dx / d, nz = dz / d;
           a.g.position.x += nx * push; a.g.position.z += nz * push;
           b.g.position.x -= nx * push; b.g.position.z -= nz * push;
@@ -1372,54 +1401,14 @@ export function createInvestors({
     const dt = Math.min(rawDt, 0.06) * clamp(spd, 1, 2.8);
     const now = performance.now() * 0.001;
 
-    // 1) Husumet yavasca duser
+    // 1) Husumet yavasca duser (kendiliginden kargaşa / rastgele gezinme yok: sade ve okunur davranis)
     for (let i = 0; i < players.length; i++) {
       for (let j = i + 1; j < players.length; j++) {
         tension[i][j] = tension[j][i] = Math.max(0, tension[i][j] - 0.9 * dt);
       }
     }
 
-    // 2) Yuksek husumette kendiliginden atisma / meyve atma
-    autoDramaTimer -= dt;
-    if (autoDramaTimer <= 0) {
-      autoDramaTimer = rand(5.5, 9.5);
-      let bestPair = null, bestT = 48;
-      for (let i = 0; i < players.length; i++) {
-        if (players[i].bankrupt) continue;
-        for (let j = i + 1; j < players.length; j++) {
-          if (players[j].bankrupt || isAlly(i, j)) continue;
-          if (tension[i][j] > bestT) { bestT = tension[i][j]; bestPair = [i, j]; }
-        }
-      }
-      if (bestPair) {
-        const [a, b] = Math.random() < 0.5 ? bestPair : [bestPair[1], bestPair[0]];
-        const cand = investors.find(o => o.team === a && (o.state === 'idle' || o.state === 'walk' || o.state === 'admire'));
-        if (cand) sendToHarass(cand, b);
-      }
-    }
-
-    // 3) Dusuk husumette ara sira barisma / birlikte oturma (ayni kenardaki komsular)
-    peaceTimer -= dt;
-    if (peaceTimer <= 0) {
-      peaceTimer = rand(8.0, 14.0);
-      const pairs = [[0, 3], [1, 2]].filter(([a, b]) => a < players.length && b < players.length); // ayni X kenarindaki komsular
-      if (pairs.length) {
-        const [a, b] = pairs[Math.floor(Math.random() * pairs.length)];
-        if (players[a] && players[b] && !players[a].bankrupt && !players[b].bankrupt && tension[a][b] <= 22) {
-          const ia = investors.find(o => o.team === a && (o.state === 'idle' || o.state === 'admire'));
-          const ib = investors.find(o => o.team === b && (o.state === 'idle' || o.state === 'admire'));
-          if (ia && ib) {
-            const midX = quad[a][0] * (BOARD_EDGE + 2.5);
-            ia.state = 'walk'; ia.mood = 'calm'; ia.waypoints = [new THREE.Vector3(midX, GROUND_Y, 0.45)]; ia.stateTimer = 5.5;
-            ib.state = 'walk'; ib.mood = 'calm'; ib.waypoints = [new THREE.Vector3(midX, GROUND_Y, -0.45)]; ib.stateTimer = 5.5;
-            ia.chatPeer = ib; ib.chatPeer = ia;
-            showBubble(ia, 'heart', 2.2); showBubble(ib, 'heart', 2.2);
-          }
-        }
-      }
-    }
-
-    // 4) Her yatirimciyi guncelle
+    // 2) Her yatirimciyi guncelle
     for (const inv of investors) {
       let moving = false, runSpeed = 1.45;
       let faceExpr = 'happy';
@@ -1756,11 +1745,11 @@ export function createInvestors({
         const s = 1 + Math.sin(now * 7) * 0.08;
         inv.ring.scale.setScalar(s);
       }
-
-      if (!inv.poseCameo && !inv.victoryTarget) enforceBounds(inv, dt);
     }
 
+    // Once ayrismayi uygula, SONRA sinirlari zorla (boylece ayrisma kimseyi tahtaya/para yiginina itmez)
     applySeparation(dt);
+    for (const inv of investors) enforceBounds(inv, dt);
 
     // 5) Meyve projelerini guncelle
     for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1786,12 +1775,12 @@ export function createInvestors({
       pr.mesh.rotation.z += pr.spin.z * dt;
     }
 
-    // 6) Parcaciklar (toz bulutu, meyve sicramasi)
+    // 6) Parcaciklar (toz bulutu, meyve sicramasi — paylasimli materyal)
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.age += dt;
       if (pt.age >= pt.life) {
-        fxRoot.remove(pt.m); pt.m.material.dispose();
+        fxRoot.remove(pt.m);
         particles.splice(i, 1);
         continue;
       }
@@ -1805,8 +1794,8 @@ export function createInvestors({
         pt.m.rotation.y += pt.spin.y * dt;
         pt.m.rotation.z += pt.spin.z * dt;
       }
-      pt.m.scale.setScalar(Math.max(0.05, pt.baseSc * (1 + pt.grow * k)));
-      pt.m.material.opacity = (1 - k) * 0.9;
+      const fade = 1 - k * 0.85;
+      pt.m.scale.setScalar(Math.max(0.04, pt.baseSc * Math.max(0.15, (1 + pt.grow * k) * fade)));
     }
 
     // 7) Yerdeki meyve lekeleri
@@ -1814,11 +1803,14 @@ export function createInvestors({
       const sp = splats[i];
       sp.age += dt;
       if (sp.age >= sp.life) {
-        fxRoot.remove(sp.m); sp.m.material.dispose();
+        fxRoot.remove(sp.m);
         splats.splice(i, 1);
         continue;
       }
-      if (sp.age > sp.life - 1.2) sp.m.material.opacity = 0.78 * ((sp.life - sp.age) / 1.2);
+      if (sp.age > sp.life - 1.0) {
+        const f = Math.max(0.05, (sp.life - sp.age));
+        sp.m.scale.set((sp.baseSc || 1) * f, 1, (sp.baseSc || 1) * f);
+      }
     }
 
     // 8) Poz kamerasi / ucus kamerasi sirasinda yakin/onundeki yatirimcilari gizle
@@ -1852,14 +1844,37 @@ export function createInvestors({
     const wp = inv.waypoints[0];
     const dx = wp.x - inv.g.position.x, dz = wp.z - inv.g.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.22) {
+    if (dist < 0.28) {
       inv.waypoints.shift();
+      inv.stuckTimer = 0;
+      inv.lastDist = 99;
+      return inv.waypoints.length === 0;
+    }
+    // Takilma algilama (para yigini/kose engeli) -> teget yonlendirme veya sonraki noktaya gec
+    if (dist >= inv.lastDist - 0.015) inv.stuckTimer += dt;
+    else inv.stuckTimer = Math.max(0, inv.stuckTimer - dt * 2);
+    inv.lastDist = dist;
+    if (inv.stuckTimer > 1.1) {
+      inv.waypoints.shift();
+      inv.stuckTimer = 0;
+      inv.lastDist = 99;
       return inv.waypoints.length === 0;
     }
     const step = Math.min(dist, spd * dt);
-    inv.g.position.x += (dx / dist) * step;
-    inv.g.position.z += (dz / dist) * step;
-    inv.g.rotation.y = lerpAngle(inv.g.rotation.y, Math.atan2(dx, dz), dt * 9);
+    let nx = dx / dist, nz = dz / dist;
+    // Para yiginina yaklasirken yan teget kaydirma (takilmadan etrafindan dolasir)
+    const pw = pileWorldPos(inv.team);
+    const px = inv.g.position.x + nx * 0.35 - pw.x;
+    const pz = inv.g.position.z + nz * 0.35 - pw.z;
+    if ((px / PILE_RX) ** 2 + (pz / PILE_RZ) ** 2 < 1.05) {
+      const side = (inv.id % 2 === 0 ? 1 : -1);
+      const tx = -nz * side, tz = nx * side;
+      nx = (nx * 0.35 + tx * 0.9); nz = (nz * 0.35 + tz * 0.9);
+      const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+    }
+    inv.g.position.x += nx * step;
+    inv.g.position.z += nz * step;
+    inv.g.rotation.y = lerpAngle(inv.g.rotation.y, Math.atan2(nx, nz), dt * 9);
     return false;
   }
 
@@ -1877,14 +1892,22 @@ export function createInvestors({
       endPoseCameo();
     }
   }
+  function setQuality(q) {
+    shadowOn = q !== 'low';
+    for (const inv of investors) if (inv.body) inv.body.castShadow = shadowOn;
+  }
   function setSpeed(v) { spd = Math.max(0.25, Number(v) || 1); }
   function getTeams() { return investors.map(inv => inv.team); }
   function dispose() {
     disposed = true;
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
     closeMenu();
     clearTimeout(toastTimer);
+    if (cursorOwned) { renderer.domElement.style.cursor = ''; cursorOwned = false; }
     if (menuEl) { menuEl.remove(); menuEl = null; }
     if (toastEl) { toastEl.remove(); toastEl = null; }
+    removeEventListener('keydown', onKeyDown);
     renderer.domElement.removeEventListener('pointermove', onPointerMove);
     renderer.domElement.removeEventListener('pointerdown', onPointerDown);
     renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -1898,10 +1921,9 @@ export function createInvestors({
       inv.limbMat?.dispose?.();
       inv.ring?.material?.dispose?.();
     }
-    for (const pt of particles) pt.m?.material?.dispose?.();
-    for (const sp of splats) sp.m?.material?.dispose?.();
     particles.length = 0; splats.length = 0; projectiles.length = 0;
     [matWhite, matDark, matGlint, matMouthIn, matHit, matPack, matPackPocket, matExplorer, matPom,
+      fxDustMat, ...fxConfMats, ...Object.values(fxDropMats), ...Object.values(fxSplatMats),
       ...matBandana, ...matAccCap, ...Object.values(fMats)].forEach(m => m?.dispose?.());
   }
 
@@ -1936,6 +1958,7 @@ export function createInvestors({
     closeMenu,
     setVisible,
     isVisible: () => enabled,
+    setQuality,
     setSpeed,
     getTeams,
     dispose,

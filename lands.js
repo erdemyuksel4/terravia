@@ -59,7 +59,7 @@ export function floatBalloon(b,i,t){
   b.position.set(Math.sin(t/2300+i*2.2)*.28,.22+Math.sin(t/1300+i*2.1)*.22,Math.cos(t/2900+i*1.7)*.24);
 }
 
-export function createLands({world,renderer,topY,size,quad,tween,getModel,monumentFor,groups,colors,onWonder,onHotelComplete,groupSize}){
+export function createLands({world,renderer,topY,size,quad,tween,getModel,monumentFor,groups,colors,onWonder,onHotelComplete,groupSize,addIslandHouse,removeIslandHouse}){
   const SEA=topY-.035,LAND=topY+.055,BED=topY-.19,PLAZA=1.4,HALF=size/2,SLOT_MAX=HALF-1.32; // tum yapilar kare halkasinin icinde kalir
   renderer.localClippingEnabled=true;
 
@@ -87,7 +87,19 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   };
   const inScene=(pi,x,z)=>{for(const c of cities.values())if(c.pi===pi&&isIst(c)&&Math.abs(x-c.x)<1.02&&z-c.z>-.42&&z-c.z<.58)return true;return false};
   const cities=new Map();       // kare indisi -> sehir
+  const qLists=quad.map(()=>[]); // her compute() oncesi guncellenen onbellekli liste (14k kopyalama yok)
+  function refreshQLists(){
+    for(let pi=0;pi<quad.length;pi++){
+      const dst=qLists[pi];dst.length=0;
+      for(const c of slots[pi])if(c)dst.push(c);
+    }
+  }
   const all=pi=>slots[pi].filter(Boolean);
+  const quadIdxAt=(x,z)=>{
+    const sx=x>=0?1:-1,sz=z>=0?1:-1;
+    for(let i=0;i<quad.length;i++)if(quad[i][0]===sx&&quad[i][1]===sz)return i;
+    return 0;
+  };
   const wonders=new Map(); // "oyuncu:ulke" -> {pi,group,kind,line,slot,mesh}
   const lineDist=(pi,x,z,kinds)=>{let d=9;for(const w of wonders.values())if(w.pi===pi&&w.line&&kinds.includes(w.kind))for(let i=1;i<w.line.length;i++)d=Math.min(d,segDist(x,z,w.line[i-1].x,w.line[i-1].z,w.line[i].x,w.line[i].z));return d};
   const blocked=(pi,x,z)=>{for(const w of wonders.values()){if(w.pi!==pi)continue;
@@ -98,16 +110,16 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   const cBed=new THREE.Color('#2f7f93'),cSand=new THREE.Color('#e6d19a'),cGrass=new THREE.Color('#7fa65c'),cRock=new THREE.Color('#8d8478'),cSnow=new THREE.Color('#f4f6f8'),cLava=new THREE.Color('#4a3a36');
   const tmp=new THREE.Color();
   function sample(x,z,out){
-    const pi=quad.findIndex(([sx,sz])=>(x>=0?1:-1)===sx&&(z>=0?1:-1)===sz),[sx,sz]=quad[pi];
+    const pi=quadIdxAt(x,z),[sx,sz]=quad[pi];
     const u=x*sx,v=z*sz;
     // kiyi cizgisini dogal gostermek icin koordinatlari gurultuyle kaydir
     const wx=x+(noise(x*1.7+11,z*1.7)-.5)*.75+(noise(x*5,z*5+3)-.5)*.2;
     const wz=z+(noise(x*1.7,z*1.7+29)-.5)*.75+(noise(x*5+7,z*5)-.5)*.2;
-    // baslangic topragi: tahtanin kenarindan iceride temiz kiyi seridi
-    let sd=segDist(wx,wz,sx*1.1,sz*(HALF-.72),sx*(HALF-.82),sz*(HALF-.72))-.48;
-    const list=all(pi);
+    // baslangicta toprak yok: her sehir yalniz secilen konumda kendi adasi olarak yukselir (yakin adalar dogalca birlesir)
+    let sd=9;
+    const list=qLists[pi];
     for(const c of list){
-      sd=Math.min(sd,Math.hypot(wx-c.x,wz-c.z)-(c.bio.water==='strait'?1.85:1.42),segDist(wx,wz,c.x,c.z,c.x,sz*(HALF-1.05))-(c.bio.water==='strait'?1.18:.92),segDist(wx,wz,c.x,c.z,list[0].x,list[0].z)-.72);
+      sd=Math.min(sd,Math.hypot(wx-c.x,wz-c.z)-(c.bio.water==='strait'?1.72:1.32));
     }
     const wall=wonders.size?lineDist(pi,x,z,['wall','road','field']):9;
     const nile=wonders.size?lineDist(pi,x,z,['river']):9;
@@ -115,7 +127,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     sd=Math.max(sd,PLAZA+.42-Math.hypot(wx,wz),.16-Math.min(wx*sx,wz*sz),Math.max(Math.abs(x),Math.abs(z))-(HALF-.26)); // meydan hendegi, oyuncular arasi deniz ve dis halka siniri
     const land=smooth(.16,-.16,sd);
     let h=BED+(LAND-BED)*land;
-    const treasury=smooth(HALF-.73,HALF-.33,v);
+    const treasury=0;
     // en yakin sehirlerin zemin rengi
     let wsum=.12,r=cGrass.r*.12,g=cGrass.g*.12,b=cGrass.b*.12,rock=0,snow=0,lava=0,free=1;
     for(const c of list){
@@ -163,12 +175,13 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   const heightAt=(x,z)=>sample(x,z,tmp.clone());
 
   /* ------------------------------------------------------------------- arazi ve deniz */
-  const N=230,geo=new THREE.PlaneGeometry(size,size,N,N).rotateX(-Math.PI/2);
+  const N=120,geo=new THREE.PlaneGeometry(size,size,N,N).rotateX(-Math.PI/2);
   const pos=geo.attributes.position,count=pos.count;
   const colArr=new Float32Array(count*3);geo.setAttribute('color',new THREE.BufferAttribute(colArr,3));
   const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}));
-  terrain.receiveShadow=true;terrain.castShadow=true;world.add(terrain);
+  terrain.receiveShadow=true;terrain.castShadow=false;world.add(terrain);
   function compute(){
+    refreshQLists();
     const hs=new Float32Array(count),cs=new Float32Array(count*3),col=new THREE.Color();
     for(let i=0;i<count;i++){
       const x=pos.getX(i),z=pos.getZ(i);
@@ -178,18 +191,40 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     }
     return {hs,cs};
   }
-  function apply(h0,c0,t,k){
+  function apply(h0,c0,t,k,recomputeNormals=true){
     for(let i=0;i<count;i++)pos.setY(i,h0[i]+(t.hs[i]-h0[i])*k);
     for(let i=0;i<count*3;i++)colArr[i]=c0[i]+(t.cs[i]-c0[i])*k;
-    pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();
+    pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;
+    if(recomputeNormals)geo.computeVertexNormals();
   }
-  let morphId=0;
-  function morph(){
-    const id=++morphId,t=compute(),h0=new Float32Array(count),c0=colArr.slice();
+  let morphId=0,morphQueued=false,morphInstant=true;
+  function runMorph(instant=false){
+    const id=++morphId,t=compute();
+    if(instant){apply(t.hs,t.cs,t,1,true);settle();return}
+    const h0=new Float32Array(count),c0=colArr.slice();
     for(let i=0;i<count;i++)h0[i]=pos.getY(i);
-    tween(1100,k=>{if(id===morphId)apply(h0,c0,t,k*k*(3-2*k))});
+    let lastUpd=0,step=0;
+    tween(900,k=>{
+      if(id!==morphId)return;
+      const now=performance.now();
+      if(k<1&&now-lastUpd<32)return;
+      lastUpd=now;step++;
+      apply(h0,c0,t,k*k*(3-2*k),k>=1||step%2===0);
+      if(k>=1)settle();
+    });
   }
-  {const t=compute();apply(t.hs,t.cs,t,1)}
+  function morph(instant=false){
+    if(!instant)morphInstant=false;
+    if(morphQueued)return;
+    morphQueued=true;
+    queueMicrotask(()=>{
+      if(!morphQueued)return;
+      const inst=morphInstant;
+      morphQueued=false;morphInstant=true;
+      runMorph(inst);
+    });
+  }
+  {const t=compute();apply(t.hs,t.cs,t,1,true)}
 
   // su yuzeyi: kayan dalga dokusu
   const wc=document.createElement('canvas');wc.width=wc.height=256;{const x=wc.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,256,256);
@@ -228,7 +263,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     leaf:new THREE.ConeGeometry(.045,.22,4).rotateZ(-Math.PI/2).scale(1,.35,1).translate(.11,0,0),
     chimney:new THREE.ConeGeometry(.11,.36,8).translate(0,.18,0),cap:new THREE.ConeGeometry(.07,.12,8).translate(0,.38,0)};
   function tree(type){
-    const g=new THREE.Group(),add=(geom,mt)=>{const m=new THREE.Mesh(geom,mt);m.castShadow=true;g.add(m);return m};
+    const g=new THREE.Group(),add=(geom,mt)=>{const m=new THREE.Mesh(geom,mt);m.castShadow=false;g.add(m);return m};
     if(type==='rock'){add(G.chimney,leafM.rock);add(G.cap,capM)}
     else if(type==='palm'){add(G.ptrunk,trunkM);for(let i=0;i<6;i++){const l=add(G.leaf,leafM.palm);l.position.y=.3;l.rotation.set(0,i*Math.PI/3,-.28)}}
     else{add(G.trunk,trunkM);add(type==='pine'?G.cone:type==='cypress'?G.thin:G.ball,leafM[type])}
@@ -284,7 +319,13 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
 
   // arazi degisince agac, ev ve koprulerin yerini/gorunurlugunu tazele
   function settle(){
-    for(const c of cities.values())for(const o of c.props){const h=heightAt(o.position.x,o.position.z);o.position.y=h-.01;o.visible=h>LAND-.025&&!blocked(c.pi,o.position.x,o.position.z)&&!inScene(c.pi,o.position.x,o.position.z)}
+    refreshQLists();
+    for(const c of cities.values())for(const o of c.props){
+      const h=heightAt(o.position.x,o.position.z);
+      o.position.y=h-.01;
+      o.visible=h>LAND-.025&&!blocked(c.pi,o.position.x,o.position.z)&&!inScene(c.pi,o.position.x,o.position.z);
+      if(o.userData?.instHandle)o.userData.instSync?.(o.position,o.visible);
+    }
   }
 
   async function ensureMonument(c){
@@ -345,16 +386,30 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
       }
     }
     c.appliedLevel=curLv;
-    // gelistikce cevreye ev eklenir (simgeden uzak mesafede, ic ice girmez)
+    // gelistikce cevreye ev eklenir (yeni InstancedMesh kasaba evi varsa sifir ek draw call!)
     const want=c.def.type==='City'?[0,1,2,3,4,5][Math.min(5,curLv)]:2;
-    while(c.houses.length>want){const h=c.houses.pop();world.remove(h);c.props.splice(c.props.indexOf(h),1)}
+    while(c.houses.length>want){
+      const h=c.houses.pop();
+      if(h.userData?.instHandle)removeIslandHouse?.(h.userData.instHandle);
+      world.remove(h);
+      const idx=c.props.indexOf(h);if(idx>=0)c.props.splice(idx,1);
+    }
     while(c.houses.length<want){
       const k=c.houses.length,spot=c.houseSpots[k];if(!spot)break;
-      const holder=new THREE.Group();holder.position.set(spot.x,LAND,spot.z);world.add(holder);c.houses.push(holder);c.props.push(holder);
-      getModel(`${groups[c.def.group].model}_l${k%3===2?2:1}`).then(m=>{if(!m||c.dead)return;
-        const s=new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());m.scale.setScalar(.22/Math.max(s.x,s.z));holder.add(m)});
-      holder.rotation.y=(hash(spot.x,spot.z)-.5)*1.2;
-      if(animate)popIn(holder,1,450+k*80);
+      const holder=new THREE.Group();holder.position.set(spot.x,LAND,spot.z);
+      const rotY=(hash(spot.x,spot.z)-.5)*2.4;
+      holder.rotation.y=rotY;
+      world.add(holder);c.houses.push(holder);c.props.push(holder);
+      const col=activeColors[c.pi]||'#d6452a';
+      const inst=addIslandHouse?addIslandHouse(holder.position,rotY,col,animate):null;
+      if(inst){
+        holder.userData.instHandle=inst.id;
+        holder.userData.instSync=inst.sync;
+      }else{
+        getModel(`${groups[c.def.group].model}_l${k%3===2?2:1}`).then(m=>{if(!m||c.dead)return;
+          const s=new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());m.scale.setScalar(.22/Math.max(s.x,s.z));holder.add(m)});
+        if(animate)popIn(holder,1,450+k*80);
+      }
     }
     if(!c.bridge&&!ON_WATER.has(c.def.name)&&(curLv>=2)&&(c.bio.water==='strait'||c.bio.water==='river')){c.bridge=bridge(c);world.add(c.bridge);if(animate)popIn(c.bridge,1,700)}
     if(c.bridge&&curLv<2){world.remove(c.bridge);disposeSub(c.bridge,true);c.bridge=null}
@@ -414,14 +469,15 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     const c={i,def,pi,k,x,z,bio,mx:clamp(x+(bio.water==='strait'&&def.name!=='İstanbul'?-.38:0),-(HALF-1.18),HALF-1.18),mz:clamp(z,-(HALF-1.18),HALF-1.18),props:[],houses:[],houseSpots:[],level:0};
     if(def.name==='İstanbul')c.tz=clamp(z+(z+1.05<HALF-1.05?.98:-.98),-(HALF-1.0),HALF-1.0);
     slots[pi][k]=c;cities.set(i,c);
-    // agac ve ev yerleri: simgeden uzak, kare halkasina asla tasmaz
+    refreshQLists();
+    // agac ve ev yerleri: yalniz yeni yukselen ada uzerinde, kare halkasina asla tasmaz
     const r=rng(i*977+13),free=(px,pz,min,lim=HALF-.82)=>Math.abs(px)<=lim&&Math.abs(pz)<=lim&&!(isIst(c)&&Math.abs(px-c.x)<1.06&&pz-c.z>-.45&&pz-c.z<.58)&&Math.hypot(px-c.mx,pz-c.mz)>min&&heightAt(px,pz)>LAND-.02&&heightAt(px,pz)<LAND+.3
-      &&c.props.every(o=>Math.hypot(px-o.position.x,pz-o.position.z)>.22)&&c.houseSpots.every(s=>Math.hypot(px-s.x,pz-s.z)>.30);
-    for(let n=0;n<260&&c.houseSpots.length<6;n++){const a=r()*Math.PI*2,d=.92+r()*.36,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;if(free(px,pz,.90,HALF-.88))c.houseSpots.push({x:px,z:pz})}
+      &&c.props.every(o=>Math.hypot(px-o.position.x,pz-o.position.z)>.22)&&c.houseSpots.every(s=>Math.hypot(px-s.x,pz-s.z)>.28);
+    for(let n=0;n<100&&c.houseSpots.length<6;n++){const a=r()*Math.PI*2,d=.74+r()*.42,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;if(free(px,pz,.72,HALF-.88))c.houseSpots.push({x:px,z:pz})}
     let planted=0;
-    for(let n=0;n<220&&planted<(bio.tree==='rock'?10:8);n++){
-      const a=r()*Math.PI*2,d=.88+r()*.58,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
-      if(!free(px,pz,.88,HALF-.76))continue;
+    for(let n=0;n<90&&planted<(bio.tree==='rock'?9:7);n++){
+      const a=r()*Math.PI*2,d=.72+r()*.46,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
+      if(!free(px,pz,.70,HALF-.76))continue;
       if(isIst(c)&&pz>z-.25&&Math.abs(px-x)<1.6)continue; // caminin ve koprunun onu acik kalsin
       const t=tree(bio.tree),sc=isIst(c)?.55+r()*.22:.68+r()*.32;t.position.set(px,LAND,pz);t.rotation.y=r()*6;world.add(t);c.props.push(t);popIn(t,sc,600+planted*55);planted++;
     }
@@ -437,20 +493,22 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   }
   function destroy(c){
     c.dead=true;slots[c.pi][c.k]=null;cities.delete(c.i);
-    for(const o of c.props)if(o)world.remove(o);
+    for(const o of c.props){if(o?.userData?.instHandle)removeIslandHouse?.(o.userData.instHandle);if(o)world.remove(o)}
     if(c.mon){world.remove(c.mon);disposeSub(c.mon,false)}
     if(c.scaffold){world.remove(c.scaffold);disposeSub(c.scaffold,true)}
     if(c.bridge){world.remove(c.bridge);disposeSub(c.bridge,true)}
     if(c.flow){world.remove(c.flow);disposeSub(c.flow,true)}
     if(c.kiz)world.remove(c.kiz);
+    refreshQLists();
   }
 
   /* ------------------------------------------- kucuk insanlar: evler ve simge arasi */
-  const MAXP=320,bodyI=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.042,.095,3,8).translate(0,.09,0),new THREE.MeshStandardMaterial({roughness:.7}),MAXP);
+  const MAXP=220;let folkCap=MAXP;
+  const bodyI=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.042,.095,3,8).translate(0,.09,0),new THREE.MeshStandardMaterial({roughness:.7}),MAXP);
   const headI=new THREE.InstancedMesh(new THREE.SphereGeometry(.04,8,6).translate(0,.23,0),new THREE.MeshStandardMaterial({color:'#f0c39c',roughness:.8}),MAXP);
   const SHIRT=['#e5484d','#3b82f6','#f5b83d','#8e4ec6','#ffffff','#1f2937','#12a594','#f76b15'].map(h=>new THREE.Color(h));
   for(let i=0;i<MAXP;i++)bodyI.setColorAt(i,SHIRT[i%SHIRT.length]);
-  for(const m of [bodyI,headI]){m.count=0;m.castShadow=true;m.frustumCulled=false;world.add(m)}
+  for(const m of [bodyI,headI]){m.count=0;m.castShadow=false;m.frustumCulled=false;world.add(m)}
   const folk=[],dummy=new THREE.Object3D();
   const population=c=>c.def.type!=='City'?10:3+Math.min(5,c.level)*3;
   const dry=(x,z)=>heightAt(x,z);
@@ -470,7 +528,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   function stepFolk(dt){
     for(const c of cities.values()){
       let have=0;for(const f of folk)if(f.c===c)have++;
-      if(have<population(c)&&folk.length<MAXP&&Math.random()<dt*6){
+      if(have<population(c)&&folk.length<folkCap&&Math.random()<dt*6){
         const h=c.houses[Math.random()*c.houses.length|0],a=h?{x:h.position.x,z:h.position.z+.1}:{x:c.x+(Math.random()-.5),z:c.z+.6+Math.random()*.2};
         if(dry(a.x,a.z)>SEA+.012)folk.push({c,x:a.x,z:a.z,y:dry(a.x,a.z),path:null,t:0,wait:Math.random(),hidden:false,speed:.16+Math.random()*.12});
       }
@@ -487,7 +545,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
         f.yaw=Math.atan2(P.b.x-f.from.x,P.b.z-f.from.z);
         if(f.t>=1){f.path=null;if(P.kind==='walk')f.wait=.3+Math.random()*1.2;else{f.wait=1.5+Math.random()*3.5;f.hidden=true}} // iceri girer
       }
-      if(f.hidden||n>=MAXP)continue;
+      if(f.hidden||n>=folkCap)continue;
       const bob=f.path?Math.abs(Math.sin(performance.now()/90+i))*.014:0;
       dummy.position.set(f.x,f.y+bob-.005,f.z);dummy.rotation.y=f.yaw||0;dummy.updateMatrix();
       bodyI.setMatrixAt(n,dummy.matrix);headI.setMatrixAt(n,dummy.matrix);bodyI.setColorAt(n,SHIRT[i%SHIRT.length]);n++;
@@ -709,10 +767,15 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     for(const w of [...wonders.values()]){if(w.mesh){world.remove(w.mesh);if(w.kind==='road')w.mesh.children.forEach(ch=>{if(ch.isMesh){ch.geometry?.dispose?.();ch.material?.dispose?.()}})}if(w.slot)slots[w.pi][w.slot.k]=null}
     wonders.clear();reserved.clear();
     slots.forEach(a=>a.length=0);
+    refreshQLists();
     folk.length=0;bodyI.count=headI.count=0;
     if(newColors)setColors(newColors);
     setTeams(newTeams);
-    morph();settle();
+    morph(true);
+  }
+  function setQuality(q){
+    folkCap=q==='low'?64:MAXP;
+    if(folk.length>folkCap)folk.length=folkCap;
   }
   function getSlots(){
     const out={};for(const [idx,c] of cities.entries())out[idx]=c.k;return out;
@@ -726,13 +789,14 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     reset,
     setColors,
     setTeams,
+    setQuality,
     getSlots,
     // kare durumu degistiginde cagrilir
     async sync(i,def,owner,level,animate=true){
       let c=cities.get(i),changed=false;
       if(c&&c.pi!==owner-1){destroy(c);c=null;changed=true}
       if(owner&&!c){c=found(i,def,owner-1);changed=true}
-      if(changed){planWonders();morph();settle()}
+      if(changed){planWonders();morph(!animate)}
       if(changed)buildWonders(animate).catch(e=>console.error(e));
       if(c)await setLevel(c,level,animate);
     },

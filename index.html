@@ -78,65 +78,65 @@ kbd{font:600 11px var(--ui);padding:2px 6px;border-radius:3px;background:var(--i
 .deed-foot .btn.ghost{color:var(--ink);border-color:var(--ink)}
 
 /* =====================================================================
-   MERKEZ BILDIRIM KARTI (Business Tour tarzi + Sans Karti flip)
+   BILDIRIM KARTI (sabit, ortusmeyen konum: masaustunde sag-alt, mobilde alt-orta)
    ===================================================================== */
 #evt{
-  position:fixed;inset:0;z-index:11;display:none;align-items:center;justify-content:center;
-  padding:16px;pointer-events:none;perspective:1100px;
+  position:fixed;right:20px;bottom:20px;left:auto;top:auto;z-index:11;display:none;
+  pointer-events:none;perspective:1100px;
 }
-#evt.show{display:flex;pointer-events:auto}
-#evt .ev-scrim{position:absolute;inset:0;background:rgba(12,18,32,.26)}
+#evt.show{display:block;pointer-events:auto}
+#evt .ev-scrim{display:none}
 #evt .ev-card{
-  position:relative;z-index:1;width:min(90vw,372px);cursor:pointer;
+  position:relative;z-index:1;width:min(334px,calc(100vw - 24px));cursor:pointer;
   background:#fffaf0;color:#2b1d14;border-radius:12px;overflow:hidden;
-  border:3.5px solid #2b1d14;box-shadow:0 24px 60px rgba(0,0,0,.45),7px 7px 0 #2b1d14;
-  animation:evPop .24s cubic-bezier(.2,.95,.3,1.15) both;
+  border:3.5px solid #2b1d14;box-shadow:0 16px 36px rgba(0,0,0,.32),6px 6px 0 #2b1d14;
+  animation:evPop .22s cubic-bezier(.2,.95,.3,1.12) both;
 }
-@keyframes evPop{from{transform:translateY(22px) scale(.9);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes evPop{from{transform:translateY(18px) scale(.94);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
 #evt .ev-band{
-  padding:13px 18px 11px;color:#fff;border-bottom:3px solid #2b1d14;
+  padding:10px 15px 9px;color:#fff;border-bottom:3px solid #2b1d14;
   display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
-#evt .ev-band .ey{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.92}
-#evt .ev-band h3{font-family:var(--display);font-size:24px;font-weight:400;line-height:1.08;margin-top:2px;text-shadow:1.5px 1.5px 0 rgba(0,0,0,.38)}
-#evt .ev-body{padding:16px 18px 12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+#evt .ev-band .ey{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.92}
+#evt .ev-band h3{font-family:var(--display);font-size:20px;font-weight:400;line-height:1.1;margin-top:2px;text-shadow:1.5px 1.5px 0 rgba(0,0,0,.38)}
+#evt .ev-body{padding:12px 15px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
 #evt .ev-vis{
-  width:96px;height:96px;border-radius:16px;display:grid;place-items:center;
+  width:72px;height:72px;border-radius:13px;display:grid;place-items:center;
   background:#f6edd6;border:2.5px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
   overflow:hidden;flex:none;
 }
-#evt .ev-vis img{width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(43,29,20,.28))}
-#evt .ev-vis .ev-em{font-size:50px;line-height:1}
-#evt .ev-desc{font-size:13.5px;font-weight:600;color:#4a3a2b;line-height:1.42;max-width:320px}
+#evt .ev-vis img{width:62px;height:62px;object-fit:contain}
+#evt .ev-vis .ev-em{font-size:38px;line-height:1}
+#evt .ev-desc{font-size:12.5px;font-weight:600;color:#4a3a2b;line-height:1.38;max-width:300px}
 #evt .ev-amt{
-  font-family:var(--display);font-size:34px;font-weight:400;line-height:1;
-  font-variant-numeric:tabular-nums;padding:6px 16px;border-radius:10px;
+  font-family:var(--display);font-size:28px;font-weight:400;line-height:1;
+  font-variant-numeric:tabular-nums;padding:5px 14px;border-radius:9px;
   border:2.5px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
 }
 #evt .ev-amt.pos{background:#daf5e6;color:#146c35}
 #evt .ev-amt.neg{background:#ffe0d8;color:#b52b17}
 #evt .ev-who{
-  display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:99px;
-  background:#efe3c4;border:2px solid #2b1d14;font-size:12px;font-weight:800;color:#2b1d14;
+  display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;
+  background:#efe3c4;border:2px solid #2b1d14;font-size:11.5px;font-weight:800;color:#2b1d14;
 }
-#evt .ev-who i{width:11px;height:11px;border-radius:50%;border:1.5px solid #2b1d14;flex:none}
+#evt .ev-who i{width:10px;height:10px;border-radius:50%;border:1.5px solid #2b1d14;flex:none}
 #evt .ev-foot{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:7px 14px;background:#efe3c4;border-top:2px solid rgba(43,29,20,.2);
-  font-size:11px;font-weight:700;color:#6f5b46;
+  padding:6px 12px;background:#efe3c4;border-top:2px solid rgba(43,29,20,.2);
+  font-size:10.5px;font-weight:700;color:#6f5b46;
 }
 #evt .ev-bar{height:4px;width:100%;background:rgba(43,29,20,.14);overflow:hidden}
 #evt .ev-bar i{display:block;height:100%;width:100%;background:#d6452a;transform-origin:left center}
 
 /* Sans karti: ozel altin-bordo tasarim ve 3D flip animasyonu */
 #evt .ev-flip{
-  position:relative;z-index:1;width:min(90vw,366px);cursor:pointer;
+  position:relative;z-index:1;width:min(334px,calc(100vw - 24px));cursor:pointer;
   transform-style:preserve-3d;
-  animation:chanceFlip .58s cubic-bezier(.2,.85,.25,1.08) both;
+  animation:chanceFlip .54s cubic-bezier(.2,.85,.25,1.08) both;
 }
 @keyframes chanceFlip{
-  0%{transform:scale(.76) rotateY(180deg) rotateZ(-4deg);opacity:.2}
-  45%{transform:scale(1.04) rotateY(90deg) rotateZ(2deg);opacity:1}
+  0%{transform:scale(.8) rotateY(180deg) rotateZ(-3deg);opacity:.2}
+  45%{transform:scale(1.03) rotateY(90deg) rotateZ(2deg);opacity:1}
   100%{transform:scale(1) rotateY(0deg) rotateZ(0deg);opacity:1}
 }
 #evt .ev-face-back{
@@ -144,13 +144,13 @@ kbd{font:600 11px var(--ui);padding:2px 6px;border-radius:3px;background:var(--i
   border-radius:14px;border:4px solid #2b1d14;
   background:repeating-linear-gradient(135deg,#9e2622 0 12px,#851d1a 12px 24px);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  box-shadow:0 24px 60px rgba(0,0,0,.5),7px 7px 0 #2b1d14;
+  box-shadow:0 16px 36px rgba(0,0,0,.38),6px 6px 0 #2b1d14;
 }
 #evt .ev-face-back::before{
   content:'';position:absolute;inset:12px;border:3px solid #f5cb5c;border-radius:8px;pointer-events:none;
 }
-#evt .ev-face-back .q{font-family:var(--display);font-size:110px;color:#ffd76a;line-height:1;text-shadow:4px 4px 0 #2b1d14}
-#evt .ev-face-back .lbl{font-family:var(--display);font-size:22px;letter-spacing:.14em;color:#fff4d2;text-shadow:2px 2px 0 #2b1d14}
+#evt .ev-face-back .q{font-family:var(--display);font-size:92px;color:#ffd76a;line-height:1;text-shadow:4px 4px 0 #2b1d14}
+#evt .ev-face-back .lbl{font-family:var(--display);font-size:20px;letter-spacing:.14em;color:#fff4d2;text-shadow:2px 2px 0 #2b1d14}
 #evt .ev-flip .ev-card{animation:none;backface-visibility:hidden;border:4px solid #2b1d14;background:linear-gradient(180deg,#fff9e6,#f7e5b4)}
 #evt .ev-flip .ev-band{background:linear-gradient(135deg,#c93628,#e06d24);border-bottom:3.5px solid #2b1d14}
 #evt .ev-flip .ev-vis{background:#fff4cc;border-color:#b53720}
@@ -404,8 +404,8 @@ body.posing #hud,body.posing #rollbtn,body.posing #dicetxt,body.posing #turnlabe
 #inv-menu .im-foot{display:flex;gap:6px;margin-top:9px}
 #inv-menu .im-act{flex:1;padding:6px 8px;border-radius:4px;border:2px solid var(--ink);background:#d6452a;box-shadow:2px 2px 0 var(--ink);color:#fff;font:700 11.5px var(--ui);cursor:pointer}
 #inv-menu .im-act.ghost{background:#fff4d2;color:var(--ink)}
-#inv-toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-18px);z-index:9;padding:8px 16px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
-#inv-toast.show{opacity:1;transform:translate(-50%,0)}
+#inv-toast{position:fixed;left:20px;bottom:42px;transform:translateY(14px);z-index:9;padding:8px 14px;font-size:12.5px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:min(320px,calc(100vw - 32px))}
+#inv-toast.show{opacity:1;transform:translateY(0)}
 
 /* =====================================================================
    OYUN MENULERI: ANA MENU, KURULUM, NASIL OYNANIR, AYARLAR, DURAKLAT, OYUN SONU
@@ -585,12 +585,18 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 .kbd-item kbd{margin:0;padding:2px 7px;font-size:11px;border-radius:4px}
 @media (max-width:680px){.kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* 1280x720 ve dar pencerelerde HUD cakisma onleme */
+/* 1280x720, 1366x768 ve dar pencerelerde HUD & kart cakisma onleme */
 @media (max-width:1320px){
   #players{width:236px;top:54px;gap:6px}
   .pl{padding:7px 10px}
   #side{width:276px;top:14px;gap:8px}
   #hud{bottom:16px;gap:14px;padding:10px 14px 10px 16px}
+  #evt{right:14px;bottom:16px}
+  #evt .ev-card,#evt .ev-flip{width:min(308px,calc(100vw - 24px))}
+}
+@media (max-width:1219px){
+  #evt{right:14px;bottom:94px}
+  #evt .ev-card,#evt .ev-flip{width:min(296px,calc(100vw - 24px))}
 }
 @media (max-width:1040px){
   .brand{left:12px;top:8px;font-size:19px;line-height:1.1}
@@ -604,6 +610,31 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   .btn{font-size:15px;padding:9px 16px}
   #dicetxt{font-size:22px;min-width:60px}
   .tag{display:none}
+}
+@media (max-width:900px){
+  #evt{left:50%;right:auto;bottom:80px;transform:translateX(-50%)}
+  #evt .ev-card,#evt .ev-flip{width:min(358px,calc(100vw - 16px))}
+  #evt .ev-vis{width:56px;height:56px}#evt .ev-vis img{width:48px;height:48px}#evt .ev-vis .ev-em{font-size:30px}
+  #evt .ev-body{padding:10px 13px 8px;gap:6px}
+  #evt .ev-amt{font-size:24px;padding:4px 12px}
+  #inv-toast{left:50%;bottom:80px;transform:translate(-50%,14px)}
+  #inv-toast.show{transform:translate(-50%,0)}
+}
+@media (max-width:640px){
+  .brand{left:8px;top:6px;font-size:17px}
+  #players{left:8px;top:32px;width:168px;gap:4px}
+  .pl{padding:4px 7px;grid-template-columns:16px 1fr auto;gap:0 6px}
+  .pl .dot{width:16px;height:16px;border-width:2px}
+  .pl .nm{font-size:11.5px}.pl .cash{font-size:11.5px}.pl .sub,.pl .badges{font-size:9.5px}
+  #side{right:8px;top:6px;width:186px}
+  .tools{gap:4px;padding:4px}
+  .tools button{font-size:10px;padding:5px 2px}
+  .tools kbd{display:none}
+  #hud{bottom:8px;gap:8px;padding:7px 10px}
+  #turnlabel{min-width:86px}#turnlabel b{font-size:14px}
+  .btn{font-size:13.5px;padding:7px 12px}.btn kbd{display:none}
+  #dicetxt{font-size:18px;min-width:42px}
+  #evt{bottom:92px}
 }
 @media (max-height:660px){
   .brand{top:8px;font-size:20px;line-height:1.1}
@@ -926,6 +957,14 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
         <div class="set-ctrl"><input type="range" id="setBgm" class="set-range" min="0" max="100" step="5"><span class="set-val" id="setBgmVal">70%</span></div>
       </div>
       <div class="set-row" style="flex-direction:column;align-items:stretch;gap:8px">
+        <div class="set-info"><b>Görüntü Kalitesi</b><span id="setQualNote">Otomatik: kare hızı düşerse önce gölgeyi, en son çözünürlüğü kısar</span></div>
+        <div class="seg-row" id="setQuality">
+          <button class="seg-btn on" data-qual="auto">Otomatik</button>
+          <button class="seg-btn" data-qual="high">Yüksek</button>
+          <button class="seg-btn" data-qual="low">Düşük</button>
+        </div>
+      </div>
+      <div class="set-row" style="flex-direction:column;align-items:stretch;gap:8px">
         <div class="set-info"><b>Oyun Hızı</b><span>Zar, piyon hareketi ve animasyon temposu</span></div>
         <div class="seg-row" id="setSpeed">
           <button class="seg-btn" data-spd="1">1×</button>
@@ -1027,6 +1066,6 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
-<script type="module" src="./game.js?v=53"></script>
+<script type="module" src="./game.js?v=56"></script>
 </body>
 </html>

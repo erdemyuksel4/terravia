@@ -60,15 +60,20 @@ export function floatBalloon(b,i,t){
 }
 
 export function createLands({world,renderer,topY,size,quad,tween,getModel,monumentFor,groups,colors,onWonder,onHotelComplete,groupSize}){
-  const SEA=topY-.035,LAND=topY+.055,BED=topY-.19,PLAZA=1.4,HALF=size/2,K=HALF/5.875; // K: yuva araliklari tahta buyudukce acilir
+  const SEA=topY-.035,LAND=topY+.055,BED=topY-.19,PLAZA=1.4,HALF=size/2,SLOT_MAX=HALF-1.32; // tum yapilar kare halkasinin icinde kalir
   renderer.localClippingEnabled=true;
 
-  /* ------------------------------------------------ yuva konumlari (oyuncu basina sabit) */
+  /* ------------------------------------------------ yuva konumlari (oyuncu basina sabit, guvenli ic sinirda) */
   const grid=[];
-  for(let r=0;r<4;r++)for(let c=0;c<5;c++){const u=.885+c*1.07,v=1.1+r*1.22;if(Math.hypot(u,v)>1.9)grid.push([u,v])}
-  const order=[grid.splice(grid.findIndex(([u,v])=>Math.abs(u-3.025)<.1&&Math.abs(v-2.32)<.1),1)[0]];
+  const uStep=(SLOT_MAX-.95)/4,vStep=(SLOT_MAX-1.05)/3;
+  for(let r=0;r<4;r++)for(let c=0;c<5;c++){const u=.95+c*uStep,v=1.05+r*vStep;if(Math.hypot(u,v)>2.02)grid.push([u,v])}
+  const midIdx=Math.max(0,grid.findIndex(([u,v])=>Math.abs(u-(.95+2*uStep))<.15&&Math.abs(v-(1.05+vStep))<.15));
+  const order=[grid.splice(midIdx,1)[0]];
   while(grid.length){let best=0,bd=-1;grid.forEach(([u,v],i)=>{const d=Math.min(...order.map(([a,b])=>Math.hypot(a-u,b-v)));if(d>bd){bd=d;best=i}});order.push(grid.splice(best,1)[0])}
-  const slotPos=(pi,k)=>{const [u,v]=order[k%order.length],o=k>=order.length?.4:0;return {x:quad[pi][0]*(u*K+o),z:quad[pi][1]*(v*K+o)}};
+  const slotPos=(pi,k)=>{
+    const [u,v]=order[k%order.length],o=k>=order.length?.22:0;
+    return {x:quad[pi][0]*clamp(u-o,.88,SLOT_MAX),z:quad[pi][1]*clamp(v-o,.95,SLOT_MAX)};
+  };
 
   const slots=quad.map(()=>[]); // slots[pi][k] = sehir ya da null
   const isIst=c=>c.def.name==='İstanbul';
@@ -98,16 +103,16 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     // kiyi cizgisini dogal gostermek icin koordinatlari gurultuyle kaydir
     const wx=x+(noise(x*1.7+11,z*1.7)-.5)*.75+(noise(x*5,z*5+3)-.5)*.2;
     const wz=z+(noise(x*1.7,z*1.7+29)-.5)*.75+(noise(x*5+7,z*5)-.5)*.2;
-    // baslangic topragi: tahtanin kenarina yaslanan ince kiyi seridi
-    let sd=segDist(wx,wz,sx*1.1,sz*(HALF-.38),sx*(HALF-.48),sz*(HALF-.38))-.65;
+    // baslangic topragi: tahtanin kenarindan iceride temiz kiyi seridi
+    let sd=segDist(wx,wz,sx*1.1,sz*(HALF-.72),sx*(HALF-.82),sz*(HALF-.72))-.48;
     const list=all(pi);
     for(const c of list){
-      sd=Math.min(sd,Math.hypot(wx-c.x,wz-c.z)-(c.bio.water==='strait'?2.05:1.55),segDist(wx,wz,c.x,c.z,c.x,sz*(HALF-.88))-(c.bio.water==='strait'?1.35:1),segDist(wx,wz,c.x,c.z,list[0].x,list[0].z)-.75);
+      sd=Math.min(sd,Math.hypot(wx-c.x,wz-c.z)-(c.bio.water==='strait'?1.85:1.42),segDist(wx,wz,c.x,c.z,c.x,sz*(HALF-1.05))-(c.bio.water==='strait'?1.18:.92),segDist(wx,wz,c.x,c.z,list[0].x,list[0].z)-.72);
     }
     const wall=wonders.size?lineDist(pi,x,z,['wall','road','field']):9;
     const nile=wonders.size?lineDist(pi,x,z,['river']):9;
-    sd=Math.min(sd,wall-.5,nile-.62); // odul yapisinin altinda ve nehrin iki yakasinda toprak olsun
-    sd=Math.max(sd,PLAZA+.42-Math.hypot(wx,wz),.16-Math.min(wx*sx,wz*sz)); // meydan hendegi ve oyuncular arasi deniz
+    sd=Math.min(sd,wall-.46,nile-.58); // odul yapisinin altinda ve nehrin iki yakasinda toprak olsun
+    sd=Math.max(sd,PLAZA+.42-Math.hypot(wx,wz),.16-Math.min(wx*sx,wz*sz),Math.max(Math.abs(x),Math.abs(z))-(HALF-.26)); // meydan hendegi, oyuncular arasi deniz ve dis halka siniri
     const land=smooth(.16,-.16,sd);
     let h=BED+(LAND-BED)*land;
     const treasury=smooth(HALF-.73,HALF-.33,v);
@@ -240,35 +245,40 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
     else{const x=c.x-.1;g.position.set(x,SEA+.13,c.z+.72+Math.sin(x*3.1+c.i)*.15);g.rotation.y=Math.PI/2}
     return g;
   }
-  function constructionSite(w,d,h,fullH,isLv0){
+  function constructionSite(w,d,h,fullH,isLv0,inwardSign=1){
     const g=new THREE.Group();
-    const concrete=M('#cfc5b0',.9),rim=M('#8e826e',.85),yellow=M('#f5b822',.45),dark=M('#2d2520',.6),hookM=M('#d6452a',.5);
-    const box=(a,b,c,x,y,z,mt)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),mt);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m};
-    const bw=Math.min(1.65,Math.max(.55,w+.14)),bd=Math.min(1.65,Math.max(.55,d+.14));
-    // beton temel plakasi
-    box(bw,.05,bd,0,.025,0,concrete);
-    box(bw+.06,.025,bd+.06,0,.012,0,rim);
-    // iskele (seviye 1-4: yalnizca 2-3 temiz kat, icindeki simgeyi kapatmaz)
+    const concrete=M('#ccc2ae',.92),rim=M('#9c917d',.88);
+    const scafM=new THREE.MeshStandardMaterial({color:'#c8bea3',roughness:.78,flatShading:true,transparent:true,opacity:.54});
+    const craneM=new THREE.MeshStandardMaterial({color:'#cabd94',roughness:.72,flatShading:true,transparent:true,opacity:.72});
+    const darkM=new THREE.MeshStandardMaterial({color:'#665d52',roughness:.75,flatShading:true,transparent:true,opacity:.75});
+    const hookM=new THREE.MeshStandardMaterial({color:'#8f7456',roughness:.7,flatShading:true,transparent:true,opacity:.78});
+    const box=(a,b,c,x,y,z,mt,shadow=false)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),mt);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;g.add(m);return m};
+    const bw=Math.min(1.16,Math.max(.44,w+.08)),bd=Math.min(1.16,Math.max(.44,d+.08));
+    // sade ince beton temel plakasi
+    box(bw,.03,bd,0,.015,0,concrete,false);
+    box(bw+.04,.016,bd+.04,0,.008,0,rim,false);
+    // ince, soluk iskele (seviye 1-4)
     if(!isLv0){
-      const sh=Math.min(1.75,Math.max(.30,h+.08));
-      for(const sx of [-1,1])for(const sz of [-1,1])box(.03,sh,.03,sx*bw*.48,sh/2+.04,sz*bd*.48,yellow);
-      const step=Math.max(.38,sh/3);
-      for(let y=step;y<=sh+.04;y+=step){
-        for(const sz of [-1,1])box(bw*.96,.02,.02,0,y,sz*bd*.48,yellow);
-        for(const sx of [-1,1])box(.02,.02,bd*.96,sx*bw*.48,y,0,yellow);
+      const sh=Math.min(1.10,Math.max(.24,h+.04));
+      for(const sx of [-1,1])for(const sz of [-1,1])box(.014,sh,.014,sx*bw*.47,sh/2+.025,sz*bd*.47,scafM,false);
+      const step=Math.max(.38,sh/2);
+      for(let y=step;y<=sh+.02;y+=step){
+        for(const sz of [-1,1])box(bw*.94,.010,.010,0,y,sz*bd*.47,scafM,false);
+        for(const sx of [-1,1])box(.010,.010,bd*.94,sx*bw*.47,y,0,scafM,false);
       }
     }
-    // sari kule vinc (her insaat asamasinda gorunur, orantili yukseklik)
-    const ch=Math.min(2.05,Math.max(.68,h+.44));
-    const cx=bw*.5+.16,cz=-bd*.25;
-    box(.16,.06,.16,cx,.03,cz,dark);
-    box(.055,ch,.055,cx,ch/2+.04,cz,yellow);
-    const jib=Math.min(1.15,Math.max(.68,bw*.76));
-    box(jib+.22,.048,.048,cx-jib*.36,ch+.04,cz,yellow);
-    box(.14,.095,.09,cx+.18,ch+.05,cz,dark);
-    const cableH=Math.max(.14,Math.min(.65,ch-Math.max(.18,h)));
-    box(.015,cableH,.015,cx-jib*.52,ch+.01-cableH/2,cz,dark);
-    box(.07,.07,.07,cx-jib*.52,ch+.01-cableH,cz,hookM);
+    // ince, soluk, kucuk kule vinc (merkeze bakan ic kenarda, kare halkasina asla tasmaz)
+    const dir=inwardSign||1;
+    const ch=Math.min(1.22,Math.max(.46,h+.22));
+    const cx=dir*(bw*.46+.09),cz=-bd*.20;
+    box(.085,.032,.085,cx,.016,cz,darkM,false);
+    box(.025,ch,.025,cx,ch/2+.025,cz,craneM,false);
+    const jib=Math.min(.68,Math.max(.42,bw*.56));
+    box(jib+.12,.024,.024,cx-dir*jib*.36,ch+.025,cz,craneM,false);
+    box(.078,.052,.05,cx+dir*.10,ch+.03,cz,darkM,false);
+    const cableH=Math.max(.09,Math.min(.36,ch-Math.max(.14,h)));
+    box(.008,cableH,.008,cx-dir*jib*.48,ch+.01-cableH/2,cz,darkM,false);
+    box(.036,.036,.036,cx-dir*jib*.48,ch+.01-cableH,cz,hookM,false);
     return g;
   }
 
@@ -285,14 +295,14 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
         if(c.dead||!m)return null;
         if(c.mon)return c.mon;
         const rawSz=new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).divideScalar(Math.max(.001,m.scale.x));
-        const fit=isIst(c)?ISK:Math.min(
-          1.72/Math.max(rawSz.x,rawSz.z,.25),
-          Math.max(1.12/Math.max(rawSz.y,.25),Math.min(1.52/Math.max(rawSz.x,rawSz.z,.25),2.55/Math.max(rawSz.y,.25)))
+        const fit=isIst(c)?.72:Math.min(
+          1.24/Math.max(rawSz.x,rawSz.z,.25),
+          Math.max(.84/Math.max(rawSz.y,.25),Math.min(1.16/Math.max(rawSz.x,rawSz.z,.25),1.92/Math.max(rawSz.y,.25)))
         );
-        m.scale.setScalar(fit);m.position.set(c.mx,LAND-.01,c.mz);
-        if(isIst(c))m.position.set(c.x,SEA,c.z);
-        else if(ON_WATER.has(c.def.name)){const z=c.z+.2*Math.sign(c.z);m.position.set(straitX(c,z),SEA,z)}
-        if(isIst(c)&&!c.kiz){const k=await getModel('monument_kiz_kulesi');if(!c.dead&&k){k.scale.setScalar(.95);k.position.set(straitX(c,c.tz),SEA,c.tz);world.add(k);c.kiz=k}}
+        m.scale.setScalar(fit);m.position.set(clamp(c.mx,-(HALF-1.15),HALF-1.15),LAND-.01,clamp(c.mz,-(HALF-1.15),HALF-1.15));
+        if(isIst(c))m.position.set(clamp(c.x,-(HALF-1.25),HALF-1.25),SEA,clamp(c.z,-(HALF-1.25),HALF-1.25));
+        else if(ON_WATER.has(c.def.name)){const z=clamp(c.z+.2*Math.sign(c.z),-(HALF-1.15),HALF-1.15);m.position.set(clamp(straitX(c,z),-(HALF-1.15),HALF-1.15),SEA,z)}
+        if(isIst(c)&&!c.kiz){const k=await getModel('monument_kiz_kulesi');if(!c.dead&&k){k.scale.setScalar(.82);k.position.set(clamp(straitX(c,c.tz),-(HALF-.95),HALF-.95),SEA,clamp(c.tz,-(HALF-.95),HALF-.95));world.add(k);c.kiz=k}}
         c.size=rawSz.multiplyScalar(fit);
         c.plane=new THREE.Plane(new THREE.Vector3(0,-1,0),LAND);
         m.traverse(o=>{if(o.isMesh){const cl=mt=>{const n=mt.clone();n.clippingPlanes=[c.plane];n.clipShadows=true;return n};o.material=Array.isArray(o.material)?o.material.map(cl):cl(o.material)}});
@@ -326,7 +336,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
         tween(1200,k=>{if(!c.dead&&c.lvSeq===seq)c.plane.constant=from+(to-from)*k});
       }
       if(done>0&&done<1){
-        c.scaffold=constructionSite(c.size.x,c.size.z,c.size.y*done,c.size.y,curLv===0);
+        c.scaffold=constructionSite(c.size.x,c.size.z,c.size.y*done,c.size.y,curLv===0,-quad[c.pi][0]);
         c.scaffold.position.set(c.mon.position.x,LAND,c.mon.position.z);
         world.add(c.scaffold);
       }
@@ -401,17 +411,17 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   function found(i,def,pi){
     let k=reserved.get(i);reserved.delete(i);if(k===undefined||slots[pi][k])k=firstFree(pi);
     const {x,z}=slotPos(pi,k),bio=BIOME[def.name]||DEF;
-    const c={i,def,pi,k,x,z,bio,mx:x+(bio.water==='strait'&&def.name!=='İstanbul'?-.42:0),mz:z,props:[],houses:[],houseSpots:[],level:0};
-    if(def.name==='İstanbul')c.tz=z+(z+1.15<HALF-.75?1.1:-1.1);
+    const c={i,def,pi,k,x,z,bio,mx:clamp(x+(bio.water==='strait'&&def.name!=='İstanbul'?-.38:0),-(HALF-1.18),HALF-1.18),mz:clamp(z,-(HALF-1.18),HALF-1.18),props:[],houses:[],houseSpots:[],level:0};
+    if(def.name==='İstanbul')c.tz=clamp(z+(z+1.05<HALF-1.05?.98:-.98),-(HALF-1.0),HALF-1.0);
     slots[pi][k]=c;cities.set(i,c);
-    // agac ve ev yerleri: simgeden uzak, arazi sade ve acik
-    const r=rng(i*977+13),free=(px,pz,min)=>!(isIst(c)&&Math.abs(px-c.x)<1.12&&pz-c.z>-.5&&pz-c.z<.65)&&Math.hypot(px-c.mx,pz-c.mz)>min&&heightAt(px,pz)>LAND-.02&&heightAt(px,pz)<LAND+.3
+    // agac ve ev yerleri: simgeden uzak, kare halkasina asla tasmaz
+    const r=rng(i*977+13),free=(px,pz,min,lim=HALF-.82)=>Math.abs(px)<=lim&&Math.abs(pz)<=lim&&!(isIst(c)&&Math.abs(px-c.x)<1.06&&pz-c.z>-.45&&pz-c.z<.58)&&Math.hypot(px-c.mx,pz-c.mz)>min&&heightAt(px,pz)>LAND-.02&&heightAt(px,pz)<LAND+.3
       &&c.props.every(o=>Math.hypot(px-o.position.x,pz-o.position.z)>.22)&&c.houseSpots.every(s=>Math.hypot(px-s.x,pz-s.z)>.30);
-    for(let n=0;n<260&&c.houseSpots.length<6;n++){const a=r()*Math.PI*2,d=1.04+r()*.36,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;if(free(px,pz,1.02))c.houseSpots.push({x:px,z:pz})}
+    for(let n=0;n<260&&c.houseSpots.length<6;n++){const a=r()*Math.PI*2,d=.92+r()*.36,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;if(free(px,pz,.90,HALF-.88))c.houseSpots.push({x:px,z:pz})}
     let planted=0;
     for(let n=0;n<220&&planted<(bio.tree==='rock'?10:8);n++){
-      const a=r()*Math.PI*2,d=.95+r()*.65,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
-      if(!free(px,pz,.95))continue;
+      const a=r()*Math.PI*2,d=.88+r()*.58,px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
+      if(!free(px,pz,.88,HALF-.76))continue;
       if(isIst(c)&&pz>z-.25&&Math.abs(px-x)<1.6)continue; // caminin ve koprunun onu acik kalsin
       const t=tree(bio.tree),sc=isIst(c)?.55+r()*.22:.68+r()*.32;t.position.set(px,LAND,pz);t.rotation.y=r()*6;world.add(t);c.props.push(t);popIn(t,sc,600+planted*55);planted++;
     }
@@ -533,7 +543,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
   function wonderPath(pi,list){
     const [sx,sz]=quad[pi],left=[...list].sort((a,b)=>a.x-b.x),route=[left.shift()];
     while(left.length){const p=route[route.length-1];left.sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));route.push(left.shift())}
-    const keep=(x,z)=>new THREE.Vector3(sx*clamp(x*sx,.35,HALF-.4),0,sz*clamp(z*sz,.45,HALF-.8));
+    const keep=(x,z)=>new THREE.Vector3(sx*clamp(x*sx,.42,HALF-.96),0,sz*clamp(z*sz,.48,HALF-.98));
     if(route.length===1){
       const c=route[0],mid=keep(c.x,c.z+sz*.85);
       const a=keep(mid.x-.9,mid.z),b=keep(mid.x+.9,mid.z);
@@ -558,7 +568,7 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
       const dx=p.x-c.mx,dz=p.z-c.mz,min=c.def.group?.86:1.1;
       if(Math.hypot(dx,dz)>=min)continue;
       const n=normal(i),perp=dx*n.x+dz*n.z,along=dx*-n.z+dz*n.x,move=side.get(c)*Math.sqrt(Math.max(0,min*min-along*along))-perp;
-      p.x=sx*clamp((p.x+n.x*move)*sx,.3,HALF-.35);p.z=sz*clamp((p.z+n.z*move)*sz,.4,HALF-.55);
+      p.x=sx*clamp((p.x+n.x*move)*sx,.38,HALF-.92);p.z=sz*clamp((p.z+n.z*move)*sz,.45,HALF-.92);
     }})};
     for(let n=0;n<4;n++){push();for(let i=1;i<P.length-1;i++){P[i].x=(P[i-1].x+P[i].x*2+P[i+1].x)/4;P[i].z=(P[i-1].z+P[i].z*2+P[i+1].z)/4}}
     push();
@@ -680,13 +690,13 @@ export function createLands({world,renderer,topY,size,quad,tween,getModel,monume
         const n=Math.max(3,Math.floor(w.curve.getLength()/.62));let k=0;
         for(let i=0;i<=n;i++)for(const side of [-.24,.24]){
           const u=i/n,p=w.curve.getPointAt(u),tg=w.curve.getTangentAt(u),x=p.x-tg.z*side,z=p.z+tg.x*side;
-          if(all(w.pi).some(c=>Math.hypot(x-c.mx,z-c.mz)<.72)||Math.abs(x)>HALF-.35||Math.abs(z)>HALF-.35)continue;
+          if(all(w.pi).some(c=>Math.hypot(x-c.mx,z-c.mz)<.72)||Math.abs(x)>HALF-.82||Math.abs(z)>HALF-.82)continue;
           const o=model.clone();o.rotation.y=-Math.atan2(tg.z,tg.x);o.position.set(x,Math.max(heightAt(x,z),LAND)-.005,z);
           grow(o,.8,1.5,.8,900+(k++)*60);
         }
       }else{
-        const o=model.clone(),sz=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()),fit=def.size/Math.max(sz.x,sz.z)*model.scale.x;
-        o.position.set(w.slot.x,LAND-.015,w.slot.z);grow(o,fit,fit,fit,1100);
+        const o=model.clone(),sz=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()),fit=Math.min(1.36,def.size*.78)/Math.max(sz.x,sz.z)*model.scale.x;
+        o.position.set(clamp(w.slot.x,-(HALF-1.15),HALF-1.15),LAND-.015,clamp(w.slot.z,-(HALF-1.15),HALF-1.15));grow(o,fit,fit,fit,1100);
       }
       settle();
       if(animate)onWonder?.(w.pi,def.name,w.team||null);

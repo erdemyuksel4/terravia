@@ -13,43 +13,55 @@ export const GROUPS = {
 };
 export const MAX_HOUSES=4, HOTEL_LEVEL=5;
 export const LEVEL_NAMES=['Boş arsa','1 Ev','2 Ev','3 Ev','4 Ev','Otel / Simge Yapı'];
-export const LEVEL_RENT=[1,2.2,4.2,7,10.5,16];
-export const TOTAL_TILES=32, LINE=8, ISLAND=8, FESTIVAL=16, AIRPORT=24, TOURISM_WIN=4, START_BONUS=300, START_CASH=1500, BUYOUT_MULT=2;
+export const RESORT_RENTS=[25,50,100,200];
+export const RENT_MULT=0.55;
+export const TOTAL_TILES=32, LINE=8, ISLAND=8, FESTIVAL=16, AIRPORT=24, TOURISM_WIN=4, START_BONUS=200, START_CASH=1500, TAX_FIXED=150, BUYOUT_MULT=2;
 
-const C=(name,group,land,house,lm,rent)=>({name,type:'City',group,land,house,lm,rent});
-const S=(name,land,rent)=>({name,type:'SpecialCity',group:'Tourism',land,house:0,lm:0,rent});
-const T=(name,type)=>({name,type,group:null,land:0,house:0,lm:0,rent:0});
+const C=(name,group,land,house,rents)=>({name,type:'City',group,land,house,lm:house,rent:rents[0],rents});
+const S=(name)=>({name,type:'SpecialCity',group:'Tourism',land:200,house:0,lm:0,rent:RESORT_RENTS[0],rents:RESORT_RENTS});
+const T=(name,type)=>({name,type,group:null,land:0,house:0,lm:0,rent:0,rents:null});
 export const TILE_DEFS=[
-  // Kenar 0 (0..7): Baslangic -> Kayip Ada
+  // Kenar 0 (0..7): Baslangic -> Kayip Ada (ev/otel = 50)
   T('Başlangıç','Start'),
-  C("Xi'an",'China',60,40,80,10),C('Şanghay','China',70,40,80,12),C('Pekin','China',80,40,80,14),
-  S('Bali',160,40),T('Şans Kartı','Chance'),
-  C('Kyoto','Japan',100,50,100,18),C('Tokyo','Japan',120,50,100,22),
-  // Kenar 1 (8..15): Kayip Ada -> Dunya Festivali
+  C("Xi'an",'China',60,50,[2,10,30,90,160,250]),
+  C('Şanghay','China',60,50,[4,20,60,180,320,450]),
+  C('Pekin','China',80,50,[5,25,75,220,360,500]),
+  S('Bali'),T('Şans Kartı','Chance'),
+  C('Kyoto','Japan',100,50,[6,30,90,270,400,550]),
+  C('Tokyo','Japan',120,50,[8,40,100,300,450,600]),
+  // Kenar 1 (8..15): Kayip Ada -> Dunya Festivali (ev/otel = 100)
   T('Kayıp Ada','IslandPrison'),
-  C('Luksor','Egypt',140,60,120,26),C('Gize','Egypt',160,60,120,30),
-  S('Santorini',180,45),T('Şans Kartı','Chance'),
-  C('Pisa','Italy',180,75,150,34),C('Venedik','Italy',195,75,150,38),C('Roma','Italy',210,75,150,42),
-  // Kenar 2 (16..23): Dunya Festivali -> Havalimani
+  C('Luksor','Egypt',140,100,[10,50,150,450,625,750]),
+  C('Gize','Egypt',160,100,[12,60,180,500,700,900]),
+  S('Santorini'),T('Şans Kartı','Chance'),
+  C('Pisa','Italy',180,100,[14,70,200,550,750,950]),
+  C('Venedik','Italy',180,100,[14,70,200,550,750,950]),
+  C('Roma','Italy',200,100,[16,80,220,600,800,1000]),
+  // Kenar 2 (16..23): Dunya Festivali -> Havalimani (ev/otel = 150)
   T('Dünya Festivali','WorldChampionship'),
-  C('Mont Saint-Michel','France',230,95,190,46),C('Paris','France',250,95,190,50),
-  S('Antalya',200,50),T('Şans Kartı','Chance'),
-  C('Efes','Turkey',270,110,220,54),C('Kapadokya','Turkey',285,110,220,58),C('İstanbul','Turkey',300,110,220,62),
-  // Kenar 3 (24..31): Havalimani -> Baslangic
+  C('Mont Saint-Michel','France',220,150,[18,90,250,700,875,1050]),
+  C('Paris','France',240,150,[20,100,300,750,925,1100]),
+  S('Antalya'),T('Şans Kartı','Chance'),
+  C('Efes','Turkey',260,150,[22,110,330,800,975,1150]),
+  C('Kapadokya','Turkey',260,150,[22,110,330,800,975,1150]),
+  C('İstanbul','Turkey',280,150,[24,120,360,850,1025,1200]),
+  // Kenar 3 (24..31): Havalimani -> Baslangic (ev/otel = 200)
   T('Havalimanı','Airport'),
-  C('Salisbury','England',320,130,260,68),C('Londra','England',340,130,260,74),
-  S('Maldivler',220,55),T('Şans Kartı','Chance'),
-  C('San Francisco','USA',370,150,300,82),C('New York','USA',400,150,300,90),
+  C('Salisbury','England',300,200,[26,130,390,900,1100,1275]),
+  C('Londra','England',320,200,[28,150,450,1000,1200,1400]),
+  S('Maldivler'),T('Şans Kartı','Chance'),
+  C('San Francisco','USA',350,200,[35,175,500,1100,1300,1500]),
+  C('New York','USA',400,200,[50,200,600,1400,1700,2000]),
   T('Vergi Dairesi','TaxOffice'),
 ];
 
 export const CHANCE_CARDS=[
-  {id:1,title:'Piyango İkramiyesi',desc:'Şans oyunundan 150 TL kazandın!',act:'reward',value:150},
-  {id:2,title:'Borsa Rallisi',desc:'Hisselerin değer kazandı, 200 TL kâr payı aldın!',act:'reward',value:200},
-  {id:3,title:'Trafik Cezası',desc:'Hız sınırını aştın, 80 TL ceza öde.',act:'penalty',value:80},
-  {id:4,title:'Lüks Restoran Faturası',desc:'Arkadaşlarına ziyafet çektin, 100 TL öde.',act:'penalty',value:100},
+  {id:1,title:'Piyango İkramiyesi',desc:'Şans oyunundan 100 ₺ kazandın!',act:'reward',value:100},
+  {id:2,title:'Borsa Rallisi',desc:'Hisselerin değer kazandı, 150 ₺ kâr payı aldın!',act:'reward',value:150},
+  {id:3,title:'Trafik Cezası',desc:'Hız sınırını aştın, 50 ₺ ceza öde.',act:'penalty',value:50},
+  {id:4,title:'Lüks Restoran Faturası',desc:'Arkadaşlarına ziyafet çektin, 75 ₺ öde.',act:'penalty',value:75},
   {id:5,title:'VIP Uçuş Bileti',desc:'Doğrudan Havalimanına (Kare 24) gidiyorsun!',act:'airport'},
-  {id:6,title:'Tura Baştan Başla',desc:'Başlangıç noktasına git ve tur parasını al!',act:'start'},
+  {id:6,title:'Tura Baştan Başla',desc:'Başlangıç noktasına git ve 200 ₺ tur maaşını al!',act:'start'},
   {id:7,title:'Zorunlu Tatil',desc:'Yoruldun! Kayıp Adaya 3 tur dinlenmeye gidiyorsun.',act:'island'},
   {id:8,title:'Belediye İmar Hibesi',desc:'Sahip olduğun en ucuz şehre 1 ücretsiz ev dikildi (en fazla 4 ev)!',act:'upgrade'},
 ];
@@ -121,16 +133,33 @@ export function isMonopoly(board,g){
   const k0=ownerKey(board,ts[0].owner);
   return ts.every(t=>ownerKey(board,t.owner)===k0);
 }
+export function rentAtLevel(t,lv,mono=false,festival=1){
+  if(!t)return 0;
+  if(t.group==='Tourism'){
+    const idx=Math.max(0,Math.min(RESORT_RENTS.length-1,(lv|0)-1));
+    return Math.round(RESORT_RENTS[idx]*festival*RENT_MULT);
+  }
+  const idx=Math.max(0,Math.min(HOTEL_LEVEL,lv|0));
+  const base=Array.isArray(t.rents)?t.rents[idx]:t.rent;
+  const mult=(idx===0&&mono)?2:1; // Monopoly kurali: tekel yalniz bos arsa kirasini 2x yapar
+  return Math.round(base*mult*festival*RENT_MULT);
+}
 export function calcRent(board,t){
   if(t.owner===null)return 0;
   if(t.group==='Tourism'){
     const k=ownerKey(board,t.owner);
     const n=board.byGroup('Tourism').filter(x=>x.owner!==null&&ownerKey(board,x.owner)===k).length;
-    return t.rent*(1<<Math.max(0,Math.min(TOURISM_WIN,n)-1))*t.festival; // 4 tatil yerine gore katlanir
+    return rentAtLevel(t,n,false,t.festival);
   }
-  let r=t.rent*LEVEL_RENT[Math.min(HOTEL_LEVEL,t.level)];
-  if(isMonopoly(board,t.group))r*=2;
-  return Math.round(r*t.festival);
+  return rentAtLevel(t,t.level,isMonopoly(board,t.group),t.festival);
+}
+export const flightPassesStart=idx=>idx>=0&&idx<AIRPORT;
+export function flightOptions(board,p){
+  return board.tiles.filter(t=>
+    t.type==='Start'
+    ||(purchasable(t)&&t.owner===null)
+    ||(t.type==='City'&&t.owner===p.id&&t.level<HOTEL_LEVEL)
+  );
 }
 export const buyoutCost=t=>Math.round(invested(t)*BUYOUT_MULT);
 export const canBuyout=(t,buyer,cash,board=null)=>t.owner!==null&&t.owner!==buyer&&!(board&&sameSide(board,t.owner,buyer))&&!isLandmark(t)&&cash>=buyoutCost(t);
@@ -225,36 +254,40 @@ export const Bot={
   flightTile(board,p,opts,diff='normal'){
     if(!opts.length)return 0;
     if(diff==='easy')return opts[Math.floor(Math.random()*opts.length)].index;
+    const effCash=t=>p.cash+(flightPassesStart(t.index)?START_BONUS:0);
     if(diff==='hard'){
       const score=t=>{
-        let s=t.land;
+        if(t.type==='Start')return p.cash<220?340:60;
+        let s=t.land+(flightPassesStart(t.index)?90:0);
+        const cash=effCash(t);
         const gc=groupCounts(board,t.group,p.id);
         if(t.owner===null){
           if(gc.ally===gc.total-1)s+=1000;
           else if(gc.ally>0)s+=320;
           if(gc.maxRival>=gc.total-1)s+=550;
           if(t.group==='Tourism'&&gc.ally>=TOURISM_WIN-2)s+=600;
-          if(p.cash<t.land)s-=900;
+          if(cash<t.land)s-=900;
         }else if(t.owner===p.id&&!isLandmark(t)&&t.group!=='Tourism'){
-          s+=isMonopoly(board,t.group)?450:220;
-        }else if(sameSide(board,t.owner,p.id)){
-          s+=20; // ortak mulku: kira yok, guvenli inis
-        }else if(canBuyout(t,p.id,p.cash,board)){
-          s+=gc.ally===gc.total-1?850:150;
-        }else s-=600;
+          const nextCost=upgradeCost(t,t.level+1);
+          s+=(t.level===MAX_HOUSES?520:(isMonopoly(board,t.group)?360:220));
+          if(cash<nextCost)s-=600;
+        }
         return s;
       };
       return [...opts].sort((a,b)=>score(b)-score(a))[0].index;
     }
     const normalScore=t=>{
+      if(t.type==='Start')return p.cash<180?260:40;
+      const cash=effCash(t);
+      const passBonus=flightPassesStart(t.index)?60:0;
       if(t.owner===null){
         const gc=groupCounts(board,t.group,p.id);
-        return t.land+(gc.ally===gc.total-1?600:gc.ally>0?180:0);
+        return t.land+passBonus+(gc.ally===gc.total-1?600:gc.ally>0?180:0)-(cash<t.land?700:0);
       }
-      if(t.owner===p.id&&!isLandmark(t)&&t.group!=='Tourism')return 200+t.land;
-      if(sameSide(board,t.owner,p.id))return 80;
-      if(canBuyout(t,p.id,p.cash,board))return 120;
-      return -calcRent(board,t);
+      if(t.owner===p.id&&!isLandmark(t)&&t.group!=='Tourism'){
+        return 200+t.land+passBonus+(t.level===MAX_HOUSES?220:0)-(cash<upgradeCost(t,t.level+1)?400:0);
+      }
+      return passBonus;
     };
     return [...opts].sort((a,b)=>normalScore(b)-normalScore(a))[0].index;
   },
@@ -575,10 +608,10 @@ export class Engine{
         p.ticket=true;this.log(`✈️ ${p.name} havalimanına indi, sonraki tur istediği şehre uçacak.`);
         await this.ev(p,t,'AirportFlight','VIP HAVALİMANI BİLETİ',`${p.name} havalimanına indi! Sonraki tur dilediği şehre ücretsiz uçabilecek.`);break;
       case 'TaxOffice':{
-        const tax=Math.max(80,Math.floor(p.cash*0.10));
+        const tax=TAX_FIXED;
         await this.charge(p,tax,null);this.h.changed();
         this.log(`🏛️ ${p.name} ${tax} ₺ vergi ödedi.`);
-        await this.ev(p,t,'TaxPaid','VARLIK VERGİSİ',`${p.name} maliye dairesine %10 varlık vergisi ödedi.`,-tax);
+        await this.ev(p,t,'TaxPaid','VERGİ DAİRESİ',`${p.name} vergi dairesine sabit ${tax} ₺ vergi ödedi.`,-tax);
         await this.checkBroke(p,null);break;}
     }
   }
@@ -595,33 +628,41 @@ export class Engine{
     await this.h.bankrupt(p,this.teamMode?null:creditor);this.h.changed();
   }
 
+  async offerUpgrade(p,t,{afterBuy=false}={}){
+    if(this.aborted||p.bankrupt||t.type!=='City'||t.owner!==p.id||isLandmark(t))return;
+    if(afterBuy&&checkVictory(this.board,this.active.map(x=>x.id)).over)return;
+    const maxLv=maxBuildLevel(t);
+    if(maxLv<=t.level)return;
+    if(p.cash<upgradeCost(t,t.level+1))return;
+    const raw=p.isBot?Bot.buildLevel(t,p,this.board,this.difficulty):await this.h.upgrade(p,t,maxLv);
+    if(this.aborted)return;
+    const target=Math.min(maxLv,Math.max(t.level,Math.floor(Number(raw)||t.level)));
+    if(target>t.level){
+      const cost=upgradeCost(t,target);
+      if(p.cash>=cost){
+        this.modify(p,-cost);t.level=target;this.h.changed();
+        this.log(`🔨 ${p.name}, ${t.name} üzerine ${LEVEL_NAMES[target]} inşa etti (${cost} ₺)`);
+        await this.ev(p,t,'UpgradeBuilt',`${t.name.toUpperCase()} GELİŞTİRİLDİ!`,`${p.name}, ${t.name} üzerindeki tesisini geliştirdi (${LEVEL_NAMES[t.level]}).`,-cost);
+      }
+    }
+  }
+
   async property(p,t){
     const b=this.board;
     if(t.owner===null){
       if(p.cash>=t.land){
         const yes=p.isBot?Bot.shouldBuy(t,p,b,this.difficulty):await this.h.buy(p,t);
         if(yes){
-          this.modify(p,-t.land);t.owner=p.id;this.h.changed();
+          this.modify(p,-t.land);t.owner=p.id;t.level=0;this.h.changed();
           this.log(`🏢 ${p.name}, ${t.name} mülkünü ${t.land} ₺'ye SATIN ALDI!`);
           await this.ev(p,t,'PropertyBought',`${t.name.toUpperCase()} SATIN ALINDI!`,`${p.name}, ${t.name} arsasını portföyüne kattı.`,-t.land);
+          if(t.type==='City')await this.offerUpgrade(p,t,{afterBuy:true});
         }else this.log(`ℹ️ ${p.name}, ${t.name} mülkünü almadı.`);
       }
       return;
     }
     if(t.owner===p.id){
-      if(t.group!=='Tourism'&&!isLandmark(t)){
-        const maxLv=maxBuildLevel(t);
-        const raw=p.isBot?Bot.buildLevel(t,p,b,this.difficulty):await this.h.upgrade(p,t,maxLv);
-        const target=Math.min(maxLv,Math.max(t.level,Math.floor(Number(raw)||t.level)));
-        if(target>t.level){
-          const cost=upgradeCost(t,target);
-          if(p.cash>=cost){
-            this.modify(p,-cost);t.level=target;this.h.changed();
-            this.log(`🔨 ${p.name}, ${t.name} üzerine ${LEVEL_NAMES[target]} inşa etti (${cost} ₺)`);
-            await this.ev(p,t,'UpgradeBuilt',`${t.name.toUpperCase()} GELİŞTİRİLDİ!`,`${p.name}, ${t.name} üzerindeki tesisini geliştirdi (${LEVEL_NAMES[t.level]}).`,-cost);
-          }
-        }
-      }
+      await this.offerUpgrade(p,t);
       return;
     }
     const owner=this.byId(t.owner);
@@ -720,12 +761,30 @@ export class Engine{
 
   async flightTurn(p){
     p.ticket=false;
-    let opts=this.board.tiles.filter(t=>purchasable(t)&&t.owner===null);
-    if(!opts.length)opts=this.board.tiles.filter(purchasable);
-    let idx;
-    if(p.isBot){idx=Bot.flightTile(this.board,p,opts,this.difficulty)}
-    else idx=await this.h.flight(p,opts);
+    const opts=flightOptions(this.board,p);
+    let rawIdx;
+    if(p.isBot){rawIdx=Bot.flightTile(this.board,p,opts,this.difficulty)}
+    else rawIdx=await this.h.flight(p,opts);
+    if(this.aborted)return;
+    const chosen=opts.find(t=>t.index===rawIdx)||opts[0];
+    const idx=chosen.index;
+    const willPass=flightPassesStart(idx);
+    let paidStart=false;
+    const triggerPassStart=async()=>{
+      if(!willPass||paidStart||this.aborted)return;
+      paidStart=true;
+      const bonus=p.cashflow?Math.max(START_BONUS,net(p.cashflow)):START_BONUS;
+      p.cash+=bonus;
+      this.log(`🚩 ${p.name} uçuşta başlangıçtan geçti: +${bonus} ₺ tur maaşı`);
+      this.h.changed();
+      await this.h.passedStart(p,bonus);
+    };
     this.log(`✈️ ${p.name} doğrudan [${idx}] ${this.board.tile(idx).name} karesine uçtu!`);
-    p.pos=idx;await this.h.teleport(p,idx);await this.resolve(p);
+    await this.h.teleport(p,idx,willPass?triggerPassStart:null);
+    if(this.aborted)return;
+    if(willPass&&!paidStart)await triggerPassStart();
+    if(this.aborted)return;
+    p.pos=idx;this.h.changed();
+    await this.resolve(p);
   }
 }

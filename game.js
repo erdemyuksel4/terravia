@@ -11,9 +11,9 @@ import {createDirector} from './action.js?v=4';
 import {createLands,floatBalloon} from './lands.js?v=28';
 import {createInvestors} from './investors.js?v=10';
 import {createMoneySystem} from './money_pile.js?v=2';
-import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=6';
+import {OnlineClient,checkOnlineServer,getSavedOnlineSession,clearOnlineSession} from './net.js?v=7';
 import {drawHighResTile,drawTerraviaPlaza,preloadPlotTextures} from './tiles_art.js?v=3';
-import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,RAID_MAX_SQUAD,RAID_MAX_DEFENSE_CLICKS,RAID_DEFENSE_STEP,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,activeFestivalTile,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,canRaid,resolveRaid,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=13';
+import {Engine,GROUPS,LEVEL_NAMES,MAX_HOUSES,HOTEL_LEVEL,MAX_HAND_CARDS,LINE,TILE_DEFS,TEAMS,START_BONUS,TAX_RATE,BAIL_COST,RESORT_RENTS,RAID_MAX_SQUAD,RAID_MAX_DEFENSE_CLICKS,RAID_DEFENSE_STEP,formatK,rentAtLevel,calcRent,canBuyout,buyoutCost,upgradeCost,maxBuildLevel,flightPassesStart,flightPassesStartFrom,flightOptions,activeFestivalTile,eligibleFreeHouseCities,eligibleRentDoubleCities,isMonopoly,purchasable,MONOPOLY_COUNT,teamMonopolyCount,teamNetWorth,ownerKey,sameSide,orderTeamPlayers,invested,sellValue,canRaid,resolveRaid,AIRPORT,TOURISM_WIN,trBelirtme,trIyelik,trAyrilma,trYonelme,trBulunma} from './core.js?v=14';
 
 const $=s=>document.querySelector(s);
 const escHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,6 +61,9 @@ const online={
   animQueue:Promise.resolve(),
   decisionAbort:null,
   pendingDecisionId:null,
+  promptSeq:0,
+  pendingPromptSeq:0,
+  activeWaitDecisionId:null,
   movingPlayerId:null,
   net:null,
   status:'disconnected',
@@ -1302,7 +1305,8 @@ async function collapse(p){play(p,'Bankrupt',{once:true,hold:true});await sleep(
 async function alertHop(p){if(!p?.mesh)return;play(p,'Hop',{once:true});await tween(450,k=>{if(p.mesh)p.mesh.position.y=TOPY+Math.sin(k*Math.PI)*.25})}
 function celebrate(p){const sid=sessionId;p.mesh.visible=true;play(p,'Celebrate');(async()=>{for(let i=0;i<10;i++){if(sid!==sessionId||!E.over)return;burst(p.mesh.position,p.color,6);await sleep(850)}})()}
 // Vurgu yazisi (BENIM! / GUUUM! / KIRA! vb.) ve sonrasindaki nefes suresi — bot ve insan ESIT tempo
-const IMPACT_GAP_MS=450;
+const IMPACT_GAP_MS=700;
+const EVENT_BREATH_MS=320;
 function actionBeat(ev){
   if(!director.on)return Promise.resolve(false);
   const p=ev.player,m=p?.mesh;if(!m)return Promise.resolve(false);
@@ -1760,6 +1764,9 @@ function floatText(p,txt,cls){
   const v=p.mesh.position.clone();v.y+=1.8;v.project(camera);
   const e=document.createElement('div');e.className='float '+cls;e.textContent=txt;e.style.left=((v.x+1)/2*innerWidth)+'px';e.style.top=((1-v.y)/2*innerHeight)+'px';document.body.appendChild(e);setTimeout(()=>e.remove(),1600);
 }
+for(const evName of ['pointerdown','mousedown','wheel','touchstart']){
+  $('#veil').addEventListener(evName,e=>e.stopPropagation());
+}
 async function modal(html,abortVal=''){
   if(director.showing){await director.waitClear();await sleep(IMPACT_GAP_MS)}
   return new Promise(res=>{
@@ -1768,6 +1775,7 @@ async function modal(html,abortVal=''){
     if($('#port').classList.contains('show'))togglePortfolio(false);
     if($('#ledger').classList.contains('show'))toggleLedger(false);
     dismissEventCard();
+    hideTurnBanner();
     $('#tip').style.display='none';investors?.closeMenu();
     const finish=v=>{if(settled)return;settled=true;unsub();$('#veil').classList.remove('show');syncControlsLock();res(v)};
     const unsub=onSessionAbort(()=>finish(abortVal));
@@ -1781,6 +1789,52 @@ function rentRows(t){
   return LEVEL_NAMES.map((n,lv)=>`<div class="row ${live.owner!==null&&lv===live.level?'cur':''}"><span>${n}${lv===0&&mono?' (2× Tekel)':''}</span><b>${money(rentAtLevel(t,lv,mono,1))}</b></div>`).join('')}
 const deedHead=t=>{const th=thumbFor(t);return `<div class="deed-band" style="background:${GROUPS[t.group].c}"><div class="deed-band-l"><div class="eyebrow">Tapu · ${GROUPS[t.group].n}</div><h2>${t.name}</h2></div>${th?`<img class="deed-thumb" src="${th}" alt="${escHtml(t.name)}">`:''}</div>`};
 
+/* ------------------------------------------------- sira duyurusu & merkezi uyari */
+let turnBannerTm=null,lastTurnBannerSig='';
+function hideTurnBanner(){
+  if(turnBannerTm){clearTimeout(turnBannerTm);turnBannerTm=null}
+  const el=$('#turnBanner');
+  if(el){el.classList.remove('show','mine')}
+}
+function showTurnBanner(p,{force=false,sig=null}={}){
+  if(!p||inMenu||document.hidden||getSpeed()>=20)return;
+  if($('#veil').classList.contains('show')||$('#evt').classList.contains('show'))return;
+  const key=sig??`${E?.turn||1}-${p.id}-${E?.consec||0}`;
+  if(!force&&key===lastTurnBannerSig)return;
+  lastTurnBannerSig=key;
+  const el=$('#turnBanner');if(!el)return;
+  const isMine=online.active?(p.id-1===online.seatIndex):(!p.isBot&&humanCount()===1);
+  const turnLbl=E?.maxTurns?`Tur ${E.turn}/${E.maxTurns}`:`Tur ${E?.turn||1}`;
+  const ey=isMine?`${turnLbl} · ${shortName(p)}`:turnLbl;
+  const main=isMine?'SIRA SENDE!':`Sıra: ${shortName(p)}`;
+  el.style.setProperty('--tb-col',p.color||'#d6452a');
+  el.classList.toggle('mine',isMine);
+  el.innerHTML=`<i class="tb-dot"></i><div class="tb-txt"><div class="tb-ey">${escHtml(ey)}</div><div class="tb-main">${escHtml(main)}</div></div>`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  if(turnBannerTm)clearTimeout(turnBannerTm);
+  const dur=Math.max(800,Math.round(1500/Math.min(2,Math.max(1,getSpeed()))));
+  turnBannerTm=setTimeout(()=>{turnBannerTm=null;el.classList.remove('show')},dur);
+}
+
+let centerNoticeTm=null;
+function hideCenterNotice(){
+  if(centerNoticeTm){clearTimeout(centerNoticeTm);centerNoticeTm=null}
+  const el=$('#centerNotice');
+  if(el){el.classList.remove('show','err');el.textContent=''}
+}
+function showCenterNotice(text,kind='',ms=3800){
+  const el=$('#centerNotice');if(!el||!text)return;
+  if(centerNoticeTm){clearTimeout(centerNoticeTm);centerNoticeTm=null}
+  el.textContent=text;
+  el.classList.toggle('err',kind==='err');
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  centerNoticeTm=setTimeout(()=>{centerNoticeTm=null;el.classList.remove('show')},Math.max(1200,ms));
+}
+
 /* ------------------------------------------------- merkez bildirim karti (Business Tour) */
 let evtDismiss=null;
 function dismissEventCard(){
@@ -1792,12 +1846,17 @@ function eventCardStyle(ev){
   if(ev.type==='ChanceCard')return {band:'#c93628',eyebrow:'ŞANS KARTI',title:ev.extra||ev.title.replace(/^ŞANS:\s*/i,''),icon:'<img src="assets/ui/chance_card_art.png" alt="">',chance:true};
   if(ev.type==='CardUsed')return {band:'#6d28d9',eyebrow:ev.extra||'ÖZEL KART',title:ev.title||'Kart Kullanıldı',icon:'<span class="ev-em">🃏</span>'};
   if(ev.type==='Bankrupt')return {band:'#6b1d2f',eyebrow:'OYUNCU ELENDİ',title:'İFLAS!',icon:'<span class="ev-em">💀</span>'};
+  if(ev.type==='DecisionTimeout')return {band:'#a1421b',eyebrow:ev.extra||'KARAR SÜRESİ DOLDU',title:ev.title||'Süre Doldu',icon:'<span class="ev-em">⏱️</span>'};
+  if(ev.type==='PropertySold'){
+    const g=t&&GROUPS[t.group];const th=thumbFor(t);
+    return {band:'#9a4d1e',eyebrow:`BORÇ SATIŞI${t?' · '+t.name.toUpperCase():''}`,title:ev.title||'Mülk Satıldı',icon:th?`<img src="${th}" alt="">`:'<span class="ev-em">🏚️</span>'};
+  }
   if(ev.type==='RentPaid'){
     const g=t&&GROUPS[t.group];const th=thumbFor(t);
     return {band:g?.c||'#b53720',eyebrow:`${g?g.n.toUpperCase()+' · ':''}${t?.name||'KİRA'}`,title:'Kira Ödendi',icon:th?`<img src="${th}" alt="">`:'<img src="assets/ui/coin_gold.png" alt="">'};
   }
   if(ev.type==='TaxPaid')return {band:'#8c7650',eyebrow:ev.extra||'VERGİ DAİRESİ',title:ev.title||'Servet Vergisi (%10)',icon:'<span class="ev-em">🏛️</span>'};
-  if(ev.type==='IslandPrison')return {band:'#1f7a6d',eyebrow:'KAYIP ADA',title:ev.title||'Kayıp Ada',icon:'<img src="assets/ui/icon_island.png" alt="">'};
+  if(ev.type==='IslandPrison')return {band:'#1f7a6d',eyebrow:ev.extra||'KAYIP ADA',title:ev.title||'Kayıp Ada',icon:'<img src="assets/ui/icon_island.png" alt="">'};
   if(ev.type==='FestivalOrganized'){
     const g=t&&GROUPS[t.group];const th=thumbFor(t);
     return {band:'#c98a18',eyebrow:`DÜNYA FESTİVALİ${t?' · '+t.name.toUpperCase():''}`,title:ev.title||'Festival Başladı!',icon:th?`<img src="${th}" alt="">`:'<img src="assets/ui/icon_festival.png" alt="">'};
@@ -1822,9 +1881,12 @@ function showEventCard(ev,msOverride){
   dismissEventCard();
   const spd=getSpeed();
   if(document.hidden||spd>=20)return Promise.resolve();
+  // Karar penceresi (#veil) aciksa ustune binme
+  if($('#veil').classList.contains('show'))return Promise.resolve();
+  hideTurnBanner();
   const sid=sessionId;
   const quick=['PassRest','TeammateVisit'].includes(ev.type);
-  const baseMs=msOverride??(ev.type==='ChanceCard'?2800:(quick?1900:2500));
+  const baseMs=msOverride??(ev.type==='ChanceCard'?5500:(quick?3000:4500));
   const dur=Math.max(380,Math.round(baseMs/Math.max(1,spd)));
   const st=eventCardStyle(ev);
   const p=ev.player;
@@ -1893,10 +1955,12 @@ async function showEvent(ev){
     await sleep(320);
     if(sid!==sessionId)return;
     if(ev.amount&&ev.player?.mesh)floatText(ev.player,(ev.amount>0?'+':'')+money(ev.amount),ev.amount>0?'pos':'neg');
-    await showEventCard(ev,2000);
+    await showEventCard(ev,3500);
+    if(sid!==sessionId)return;
+    await sleep(EVENT_BREATH_MS);
     return;
   }
-  // Once vurgu yazisi (BENIM! / GUUUM! / KIRA! vb.) tamamen oynayip kaybolsun, ~450 ms nefes, sonra kart!
+  // Once vurgu yazisi (BENIM! / GUUUM! / KIRA! vb.) tamamen oynayip kaybolsun, ~700 ms nefes, sonra kart!
   dismissEventCard();
   eventFx(ev,{skipImpact:true});
   const hadImpact=await actionBeat(ev);
@@ -1907,6 +1971,8 @@ async function showEvent(ev){
   }
   if(ev.amount&&ev.player?.mesh)floatText(ev.player,(ev.amount>0?'+':'')+money(ev.amount),ev.amount>0?'pos':'neg');
   await showEventCard(ev);
+  if(sid!==sessionId)return;
+  await sleep(EVENT_BREATH_MS);
 }
 
 
@@ -2905,8 +2971,8 @@ function buildFestivalModalHtml(p,board,owned){
     if(bCur!==aCur)return bCur-aCur;
     return calcRent(board,b)-calcRent(board,a);
   });
-  return `<div class="deed"><div class="deed-band" style="background:#c98a18"><div class="eyebrow">Dünya Festivali · ${escHtml(shortName(p))}</div><h2>Festival Şehri Seç</h2></div>
-    <div class="note" style="padding-top:10px">${curNote}</div>
+  return `<div class="deed"><div class="deed-band" style="background:#c98a18"><div class="deed-band-l"><div class="eyebrow">Dünya Festivali · ${escHtml(shortName(p))}</div><h2>Festival Şehri Seç</h2></div></div>
+    <div class="deed-scroll"><div class="note" style="padding-top:10px">${curNote}</div>
     <div class="pick-list">${sorted.map(t=>{
       const isSame=!!(curFest&&curFest.index===t.index);
       const nextF=isSame?Math.min(8,t.festival*2):2;
@@ -2914,7 +2980,7 @@ function buildFestivalModalHtml(p,board,owned){
         ?(t.festival>=8?'8× (maksimum · yerinde kalır)':`${t.festival}× → ${nextF}×`)
         :(curFest?`Buraya taşınır: 2× (${escHtml(curFest.name)} silinir)`:'Burada başlar: 2×');
       return `<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${escHtml(t.name)}<span class="pi-sub">Kira ${money(calcRent(board,t))} · ${actTxt}</span></span></span><span class="pi-v">${nextF}×</span></button>`;
-    }).join('')}</div><div style="height:12px"></div></div>`;
+    }).join('')}</div></div></div>`;
 }
 function buildUseCardPromptHtml(p,card,ctx){
   let body='';
@@ -2930,7 +2996,7 @@ function buildUseCardPromptHtml(p,card,ctx){
     body=`<div class="note" style="padding-top:10px">${escHtml(card.desc||'Bu kartı kullanmak ister misin?')}</div>`;
   }
   return `<div class="deed"><div class="deed-band" style="background:#6d28d9"><div class="deed-band-l"><div class="eyebrow">${card.icon||'🃏'} SAKLANABİLİR KART · ${escHtml(shortName(p))}</div><h2>${escHtml(card.title)}</h2></div></div>
-    ${body}
+    <div class="deed-scroll">${body}</div>
     <div class="deed-foot"><button class="btn ghost" data-v="no">Sakla (Öde)</button><button class="btn" data-v="yes">${card.icon||'🃏'} Kartı Kullan</button></div></div>`;
 }
 
@@ -3006,7 +3072,7 @@ function bindEngineHooks(eng,sid){
     if(sid!==sessionId||!p.mesh)return;
     p.mesh.visible=false;
     if(hadImp){await sleep(IMPACT_GAP_MS);if(sid!==sessionId)return}
-    await showEventCard({type:'Bankrupt',player:p,title:'İFLAS!',description:`${p.name} tüm borçlarını ödeyemedi ve elendi. Mülkleri boşa çıktı.`},2300);
+    await showEventCard({type:'Bankrupt',player:p,title:'İFLAS!',description:`${p.name} tüm borçlarını ödeyemedi ve elendi. Mülkleri boşa çıktı.`},4500);
   };
   eng.h.buy=async(p,t)=>{
     let allyHint='';
@@ -3016,8 +3082,8 @@ function bindEngineHooks(eng,sid){
       if(t.group!=='Tourism'&&allyCnt===ts.length-1)allyHint=' 🤝 Alırsan takım tekeli (boş arsa 2× kira) tamamlanır!';
       else if(allyCnt>0)allyHint=` 🤝 Takımının bu grupta ${allyCnt} mülkü var.`;
     }
-    const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-      <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:' 🔒 Tatil yerleri rakipler tarafından devralınamaz.'}${allyHint}</div>
+    const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-scroll"><div class="deed-body">${rentRows(t)}</div>
+      <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:' 🔒 Tatil yerleri rakipler tarafından devralınamaz.'}${allyHint}</div></div>
       <div class="deed-foot"><button class="btn ghost" data-v="no">Geç</button><button class="btn" data-v="yes">Satın al · ${money(t.land)}</button></div></div>`,'no');
     if(v==='yes')await choosePlace(p,t);
     return v==='yes'};
@@ -3034,8 +3100,8 @@ function bindEngineHooks(eng,sid){
         :(t.level===0
           ?'Arsa hazır! Hemen <b>1–4 ev</b> dikebilir veya <b>Dikme</b> ile boş bırakabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'
           :'Bu ziyarette paran yettiğince en fazla <b>4 eve</b> çıkabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'));
-    const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-      <div class="note">${note}</div>
+    const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-scroll"><div class="deed-body">${rentRows(t)}</div>
+      <div class="note">${note}</div></div>
       <div class="deed-foot"><button class="btn ghost" data-v="${t.level}">${isHotelStep?'Geç':'Dikme'}</button>${opts.map(([l,c])=>`<button class="btn" data-v="${l}">${LEVEL_NAMES[l]} · ${money(c)}</button>`).join('')}</div></div>`,String(t.level));
     const parsed=Number(v);return Number.isFinite(parsed)?parsed:t.level};
   eng.h.useCardPrompt=async(p,card,ctx)=>{
@@ -3044,8 +3110,8 @@ function bindEngineHooks(eng,sid){
   };
   eng.h.buyout=async(p,t,cost)=>{
     const owner=eng.byId(t.owner);
-    const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-      <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 1,5 katına (${money(cost)}) devralabilirsin.</div>
+    const v=await modal(`<div class="deed">${deedHead(t)}<div class="deed-scroll"><div class="deed-body">${rentRows(t)}</div>
+      <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 1,5 katına (${money(cost)}) devralabilirsin.</div></div>
       <div class="deed-foot"><button class="btn ghost" data-v="no">Vazgeç</button><button class="btn" data-v="yes">Devral · ${money(cost)}</button></div></div>`,'no');
     if(v==='yes')await choosePlace(p,t);
     return v==='yes'};
@@ -3061,8 +3127,8 @@ function bindEngineHooks(eng,sid){
   eng.h.islandChoice=async(p,info={})=>{
     const hasCard=!!info.escapeCard;
     const canBail=info.canBail!==undefined?info.canBail:p.cash>=BAIL_COST;
-    const v=await modal(`<div class="deed"><div class="deed-band" style="background:#1f7a6d"><div class="eyebrow">Kayıp Ada · ${escHtml(shortName(p))}</div><h2>Adadan Nasıl Çıkalım?</h2></div>
-      <div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${p.islandTurns} tur</b>. ${hasCard?'<b>Ada Çıkış Kartını</b> ücretsiz kullanabilir, ':''}${canBail?`${money(BAIL_COST)} feribot kefaleti ödeyebilir `:''}ya da çift zar deneyebilirsin.</div>
+    const v=await modal(`<div class="deed"><div class="deed-band" style="background:#1f7a6d"><div class="deed-band-l"><div class="eyebrow">Kayıp Ada · ${escHtml(shortName(p))}</div><h2>Adadan Nasıl Çıkalım?</h2></div></div>
+      <div class="deed-scroll"><div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${p.islandTurns} tur</b>. ${hasCard?'<b>Ada Çıkış Kartını</b> ücretsiz kullanabilir, ':''}${canBail?`${money(BAIL_COST)} feribot kefaleti ödeyebilir `:''}ya da çift zar deneyebilirsin.</div></div>
       <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button>${canBail?`<button class="btn" data-v="bail">Kefalet · ${money(BAIL_COST)}</button>`:''}${hasCard?'<button class="btn" style="background:#6d28d9" data-v="card">⛵ Çıkış Kartı</button>':''}</div></div>`,'roll');
     return v;
   };
@@ -3070,10 +3136,10 @@ function bindEngineHooks(eng,sid){
     const mine=eng.owned(p).filter(purchasable).sort((a,b)=>sellValue(a)-sellValue(b));
     if(!mine.length)return null;
     const who=creditor?`${escHtml(trYonelme(shortName(creditor)))} kira`:'borç';
-    const v=await modal(`<div class="deed"><div class="deed-band" style="background:#b53720"><div class="eyebrow">Borç Ödeme · ${escHtml(shortName(p))}</div><h2>Mülk Satışı Gerekli</h2></div>
-      <div class="debt-banner"><span>Kapanacak ${who} açığı</span><b>${money(needed)}</b></div>
+    const v=await modal(`<div class="deed"><div class="deed-band" style="background:#b53720"><div class="deed-band-l"><div class="eyebrow">Borç Ödeme · ${escHtml(shortName(p))}</div><h2>Mülk Satışı Gerekli</h2></div></div>
+      <div class="deed-scroll"><div class="debt-banner"><span>Kapanacak ${who} açığı</span><b>${money(needed)}</b></div>
       <div class="note" style="padding-top:6px">Borcunu kapatmak için satacağın mülkü seç (yatırım değerinin yarısı nakit döner):</div>
-      <div class="pick-list">${mine.map(t=>`<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${t.name}<span class="pi-sub">${GROUPS[t.group].n} · ${t.type==='SpecialCity'?'Tatil Yeri':LEVEL_NAMES[t.level]}</span></span></span><span class="pi-v">+${money(sellValue(t))}</span></button>`).join('')}</div>
+      <div class="pick-list">${mine.map(t=>`<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${t.name}<span class="pi-sub">${GROUPS[t.group].n} · ${t.type==='SpecialCity'?'Tatil Yeri':LEVEL_NAMES[t.level]}</span></span></span><span class="pi-v">+${money(sellValue(t))}</span></button>`).join('')}</div></div>
       <div class="deed-foot"><button class="btn ghost" data-v="bankrupt">İflas Et</button></div></div>`,'bankrupt');
     if(v==='bankrupt'||v==='')return null;
     return +v;
@@ -3444,7 +3510,7 @@ function syncGlobals(){
   window.__pose={get active(){return !!pose},get state(){return pose},cancel:cancelPose,run:runPose};
   window.__flightPick={get active(){return !!flightPick?.active},get eligible(){return flightPick?[...flightPick.eligible]:[]},pick:i=>flightPick?.pick?.(i),cancel:v=>cancelFlightPick(v)};
   window.__online={get active(){return online.active},get seatIndex(){return online.seatIndex},get code(){return online.code},get lobby(){return online.lobby},get net(){return online.net},openOnlineModal};
-  window.__gg={enterMenu,openSetup,openOnlineModal,openSettings,openHowTo,openTutorial,closeTutorial,setPaused,saveGame,loadSave,clearSave,settings,startMatch,showVictory,showEventCard,dismissEventCard,togglePortfolio,toggleFullscreen,refreshTile,playDemolishFx,syncFestivalRig,sceneStats,audioStats,getBgmMode,get paused(){return paused},get inMenu(){return inMenu}};
+  window.__gg={enterMenu,openSetup,openOnlineModal,openSettings,openHowTo,openTutorial,closeTutorial,setPaused,saveGame,loadSave,clearSave,settings,startMatch,showVictory,showEventCard,dismissEventCard,showTurnBanner,hideTurnBanner,showCenterNotice,hideCenterNotice,modal,togglePortfolio,toggleFullscreen,refreshTile,playDemolishFx,syncFestivalRig,sceneStats,audioStats,getBgmMode,get paused(){return paused},get inMenu(){return inMenu}};
 }
 
 async function setupSceneForConfig(config,saved=null){
@@ -3507,7 +3573,9 @@ async function runGameLoop(sid){
     await waitIfPaused();
     if(sid!==sessionId)return;
     saveGame();
-    renderPlayers();alertHop(E.player);
+    renderPlayers();
+    showTurnBanner(E.player);
+    alertHop(E.player);
     await E.takeTurn();
     if(sid!==sessionId)return;
     await sleep(250);
@@ -3518,7 +3586,8 @@ async function runGameLoop(sid){
 }
 
 async function startMatch(config,saved=null){
-  online.active=false;online.seatIndex=-1;online.seatsMeta=[];online.pendingDecisionId=null;
+  online.active=false;online.seatIndex=-1;online.seatsMeta=[];online.pendingDecisionId=null;online.activeWaitDecisionId=null;
+  lastTurnBannerSig='';hideTurnBanner();hideCenterNotice();
   setOnlineBar(null);
   $('#bSpec').classList.remove('hidden');
   if(E)E.aborted=true;
@@ -3560,7 +3629,8 @@ async function startMatch(config,saved=null){
 
 async function enterMenu(){
   if(E)E.aborted=true;
-  online.active=false;online.pendingDecisionId=null;online.decisionAbort?.();online.decisionAbort=null;
+  online.active=false;online.pendingDecisionId=null;online.activeWaitDecisionId=null;online.decisionAbort?.();online.decisionAbort=null;
+  lastTurnBannerSig='';hideTurnBanner();hideCenterNotice();
   setOnlineBar(null);
   $('#bSpec').classList.remove('hidden');
   sessionId++;
@@ -3597,10 +3667,22 @@ async function enterMenu(){
 }
 
 /* ====================================================================== ONLINE MOD */
-function setOnlineBar(text,warn=false){
+const ONLINE_WAIT_VERBS={
+  roll:'zar atıyor…',
+  buy:'satın alma kararı veriyor…',
+  upgrade:'ev / otel seçiyor…',
+  buyout:'devralma kararı veriyor…',
+  flight:'uçuş hedefi seçiyor…',
+  festival:'festival şehri seçiyor…',
+  island:'ada kararı veriyor…',
+  sell:'mülk satışı seçiyor…',
+  use_card_prompt:'kart kararı veriyor…',
+};
+function setOnlineBar(text,warn=false,{color=null}={}){
   const b=$('#onlineBar');if(!b)return;
-  if(!text){b.classList.add('hidden');b.classList.remove('warn');b.textContent='';return}
-  b.textContent=text;b.classList.toggle('warn',!!warn);b.classList.remove('hidden');
+  if(!text){b.classList.add('hidden');b.classList.remove('warn');b.innerHTML='';return}
+  b.innerHTML=(color?`<i class="ob-dot" style="background:${color}"></i>`:'')+`<span>${escHtml(text)}</span>`;
+  b.classList.toggle('warn',!!warn);b.classList.remove('hidden');
 }
 function showOnlineMsg(elId,text,kind=''){
   const el=$(elId);if(!el)return;
@@ -3856,7 +3938,8 @@ async function startOnlineMatch(msg){
   sessionId++;
   const sid=sessionId;
   abortSessionWaiters();
-  online.decisionAbort?.();online.decisionAbort=null;online.pendingDecisionId=null;
+  online.decisionAbort?.();online.decisionAbort=null;online.pendingDecisionId=null;online.activeWaitDecisionId=null;
+  lastTurnBannerSig='';hideTurnBanner();hideCenterNotice();
   paused=false;flushPauseWaiters();
   winCamTarget=null;cancelPose();chase=null;director.reset();
   spectate=false;$('#bSpec').classList.add('hidden');
@@ -3917,18 +4000,24 @@ function enqueueOnlineAnim(fn){
   return online.animQueue;
 }
 
-function waitOnlineRoll(decisionId,island,timeoutMs,canUseCards=false){
+function waitOnlineRoll(decisionId,island,timeoutMs,canUseCards=false,{isRetry=false,errorReason=null}={}){
   const sid=sessionId;
   online.decisionAbort?.();
   let settled=false,pickingCard=false;
   const p=E.players[online.seatIndex]||null;
   const b=$('#rollbtn');b.disabled=false;
   $('#turnsub').textContent=island?'Adadan çıkmak için zar at':'Sıra sende';
-  sfx('turnBell');
+  if(!isRetry){
+    sfx('turnBell');
+    online.net?.sendDecisionShown(decisionId);
+    if(p)showTurnBanner(p);
+  }
+  if(errorReason)showCenterNotice(`⚠️ ${errorReason}`,'err',4200);
   const tb=$('#timer');tb.classList.remove('hidden');
   let lastTick=99;const bar=tb.firstElementChild;
-  const dur=Math.max(5000,timeoutMs||45000);
+  const dur=Math.max(1000,timeoutMs||60000);
   let remain=dur,prev=performance.now();
+  bar.style.width='100%';
   const cleanup=()=>{
     if(settled)return;settled=true;
     if(activeRollCardCtx?.player===p)activeRollCardCtx=null;
@@ -3985,17 +4074,19 @@ function waitOnlineRoll(decisionId,island,timeoutMs,canUseCards=false){
   },100);
 }
 
-async function onlineModal(html){
+async function onlineModal(html,{decisionId=null,timeoutMs=60000,errorReason=null,isRetry=false}={}){
   online.decisionAbort?.();
   if(director.showing){await director.waitClear();await sleep(IMPACT_GAP_MS)}
   return new Promise(res=>{
-    let settled=false;
+    let settled=false,modalTm=null;
     if($('#port').classList.contains('show'))togglePortfolio(false);
     if($('#ledger').classList.contains('show'))toggleLedger(false);
     dismissEventCard();
+    hideTurnBanner();
     $('#tip').style.display='none';investors?.closeMenu();
     const finish=v=>{
       if(settled)return;settled=true;
+      if(modalTm){clearInterval(modalTm);modalTm=null}
       unsub();
       if(online.decisionAbort===abort)online.decisionAbort=null;
       $('#veil').classList.remove('show');syncControlsLock();
@@ -4004,22 +4095,68 @@ async function onlineModal(html){
     const abort=()=>finish(null);
     const unsub=onSessionAbort(abort);
     online.decisionAbort=abort;
-    $('#deedwrap').innerHTML=html;$('#veil').classList.add('show');syncControlsLock();
+    $('#deedwrap').innerHTML=html;
+    const deed=$('#deedwrap .deed');
+    if(deed&&errorReason){
+      const errEl=document.createElement('div');
+      errEl.className='deed-err';
+      errEl.textContent=`⚠️ ${errorReason}`;
+      const band=deed.querySelector('.deed-band');
+      if(band&&band.nextSibling)deed.insertBefore(errEl,band.nextSibling);
+      else deed.prepend(errEl);
+    }
+    const dur=Math.max(1000,timeoutMs||60000);
+    let tmBar=null,tmSec=null,tmBox=null;
+    if(deed){
+      tmBox=document.createElement('div');
+      tmBox.className='deed-timer';
+      tmBox.innerHTML=`<span>Kalan süre</span><div class="dt-bar"><i></i></div><span class="dt-sec">${Math.ceil(dur/1000)} sn</span>`;
+      deed.appendChild(tmBox);
+      tmBar=tmBox.querySelector('.dt-bar i');
+      tmSec=tmBox.querySelector('.dt-sec');
+    }
+    $('#veil').classList.add('show');syncControlsLock();
+    if(decisionId&&!isRetry)online.net?.sendDecisionShown(decisionId);
+    const startAt=performance.now();
+    let lastTick=99;
+    if(tmBox){
+      modalTm=setInterval(()=>{
+        const remain=Math.max(0,dur-(performance.now()-startAt));
+        const pct=(remain/dur)*100;
+        const sec=Math.ceil(remain/1000);
+        if(tmBar)tmBar.style.width=pct+'%';
+        if(tmSec)tmSec.textContent=`${sec} sn`;
+        tmBox.classList.toggle('low',sec<=10);
+        if(sec<=5&&sec!==lastTick&&sec>0){lastTick=sec;sfx('tick')}
+      },150);
+    }
     $('#deedwrap').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>finish(b.dataset.v));
   });
 }
 
 function handleOnlineDecisionPrompt(msg){
+  const promptSeq=++online.promptSeq;
   online.pendingDecisionId=msg.decisionId;
+  online.pendingPromptSeq=promptSeq;
   const sid=sessionId;
+  const isStale=()=>!online.active||sid!==sessionId||online.pendingDecisionId!==msg.decisionId||online.pendingPromptSeq!==promptSeq;
+  const modalOpts={
+    decisionId:msg.decisionId,
+    timeoutMs:msg.timeoutMs||60000,
+    errorReason:msg.errorReason||null,
+    isRetry:!!msg.retry,
+  };
   enqueueOnlineAnim(async()=>{
-    if(!online.active||sid!==sessionId||online.pendingDecisionId!==msg.decisionId)return;
+    if(isStale())return;
     const p=E.players[online.seatIndex];if(!p)return;
     setOnlineBar(null);
 
     if(msg.kind==='roll'){
       renderPlayers();
-      waitOnlineRoll(msg.decisionId,!!msg.island,msg.timeoutMs,!!msg.canUseCards);
+      waitOnlineRoll(msg.decisionId,!!msg.island,msg.timeoutMs||60000,!!msg.canUseCards,{
+        isRetry:!!msg.retry,
+        errorReason:msg.errorReason||null,
+      });
       return;
     }
     if(msg.kind==='buy'){
@@ -4031,10 +4168,10 @@ function handleOnlineDecisionPrompt(msg){
         if(t.group!=='Tourism'&&allyCnt===ts.length-1)allyHint=' 🤝 Alırsan takım tekeli (boş arsa 2× kira) tamamlanır!';
         else if(allyCnt>0)allyHint=` 🤝 Takımının bu grupta ${allyCnt} mülkü var.`;
       }
-      const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-        <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:' 🔒 Tatil yerleri rakipler tarafından devralınamaz.'}${allyHint}</div>
-        <div class="deed-foot"><button class="btn ghost" data-v="no">Geç</button><button class="btn" data-v="yes">Satın al · ${money(t.land)}</button></div></div>`);
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-scroll"><div class="deed-body">${rentRows(t)}</div>
+        <div class="note">Sahipsiz mülk. Satın alırsan rakipler uğradığında sana kira öder.${t.group!=='Tourism'?` Bina maliyeti: ev ${money(t.house)}, otel ${money(t.lm)}.`:' 🔒 Tatil yerleri rakipler tarafından devralınamaz.'}${allyHint}</div></div>
+        <div class="deed-foot"><button class="btn ghost" data-v="no">Geç</button><button class="btn" data-v="yes">Satın al · ${money(t.land)}</button></div></div>`,modalOpts);
+      if(v===null||isStale())return;
       let slot=null;
       if(v==='yes'&&t.type==='City'){
         const act=director.on;if(act)director.set(false);
@@ -4048,28 +4185,30 @@ function handleOnlineDecisionPrompt(msg){
         finally{pickingLand=false;h.classList.add('hidden');online.decisionAbort=null}
         if(act&&!inMenu)director.set(true);
       }
-      if(online.pendingDecisionId!==msg.decisionId)return;
+      if(isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'buy',{yes:v==='yes',slot});
       return;
     }
     if(msg.kind==='upgrade'){
       const t=E.board.tile(msg.tileIndex);
-      const cap=Math.min(maxBuildLevel(t,p),Number.isInteger(msg.maxLevel)?msg.maxLevel:maxBuildLevel(t,p));
-      const opts=[];for(let l=t.level+1;l<=cap;l++){const c=upgradeCost(t,l);if(p.cash>=c)opts.push([l,c])}
-      const isHotelStep=t.level===MAX_HOUSES;
+      const curLv=Number.isInteger(msg.currentLevel)?msg.currentLevel:t.level;
+      const cap=Number.isInteger(msg.maxLevel)?msg.maxLevel:maxBuildLevel(t,p);
+      const cashAvail=Number.isFinite(msg.cash)?msg.cash:p.cash;
+      const opts=[];for(let l=curLv+1;l<=cap;l++){const c=upgradeCost(t,l);if(cashAvail>=c)opts.push([l,c])}
+      const isHotelStep=curLv===MAX_HOUSES;
       const isFirstLap=(msg.laps??p.laps??0)<1;
       const note=isFirstLap
         ?'<b>İlk tur kuralı:</b> Başlangıçtan ilk kez geçene kadar her şehre en fazla <b>1 ev</b> dikebilirsin.'
         :(isHotelStep
           ?'4 evin hazır! Bu ziyarette <b>Otel</b> kurabilirsin; otel en yüksek kiradır ve rakipler tarafından devralınamaz.'
-          :(t.level===0
+          :(curLv===0
             ?'Arsa hazır! Hemen <b>1–4 ev</b> dikebilir veya <b>Dikme</b> ile boş bırakabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'
             :'Bu ziyarette paran yettiğince en fazla <b>4 eve</b> çıkabilirsin. Otel, 4 ev tamamlandıktan sonraki gelişte açılır.'));
-      const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-        <div class="note">${note}</div>
-        <div class="deed-foot"><button class="btn ghost" data-v="${t.level}">${isHotelStep?'Geç':'Dikme'}</button>${opts.map(([l,c])=>`<button class="btn" data-v="${l}">${LEVEL_NAMES[l]} · ${money(c)}</button>`).join('')}</div></div>`);
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-scroll"><div class="deed-body">${rentRows(t)}</div>
+        <div class="note">${note}</div></div>
+        <div class="deed-foot"><button class="btn ghost" data-v="${curLv}">${isHotelStep?'Geç':'Dikme'}</button>${opts.map(([l,c])=>`<button class="btn" data-v="${l}">${LEVEL_NAMES[l]} · ${money(c)}</button>`).join('')}</div></div>`,modalOpts);
+      if(v===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'upgrade',{level:+v});
       return;
@@ -4078,18 +4217,18 @@ function handleOnlineDecisionPrompt(msg){
       const tile=msg.tileIndex!==null&&msg.tileIndex!==undefined?E.board.tile(msg.tileIndex):null;
       const v=await onlineModal(buildUseCardPromptHtml(p,msg.card||{title:'Kart'},{
         kind:msg.cardKind,tile,rent:msg.rent,tax:msg.tax,cash:msg.cash,propVal:msg.propVal,wealth:msg.wealth,ownerId:msg.ownerId,
-      }));
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      }),modalOpts);
+      if(v===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'use_card_prompt',{use:v==='yes'});
       return;
     }
     if(msg.kind==='buyout'){
       const t=E.board.tile(msg.tileIndex),owner=E.byId(t.owner),cost=msg.cost??buyoutCost(t);
-      const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-body">${rentRows(t)}</div>
-        <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 1,5 katına (${money(cost)}) devralabilirsin.</div>
-        <div class="deed-foot"><button class="btn ghost" data-v="no">Vazgeç</button><button class="btn" data-v="yes">Devral · ${money(cost)}</button></div></div>`);
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      const v=await onlineModal(`<div class="deed">${deedHead(t)}<div class="deed-scroll"><div class="deed-body">${rentRows(t)}</div>
+        <div class="note"><b>Zorla satın alma!</b> ${escHtml(trIyelik(shortName(owner)))} bu mülkünü yatırımının 1,5 katına (${money(cost)}) devralabilirsin.</div></div>
+        <div class="deed-foot"><button class="btn ghost" data-v="no">Vazgeç</button><button class="btn" data-v="yes">Devral · ${money(cost)}</button></div></div>`,modalOpts);
+      if(v===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'buyout',{yes:v==='yes'});
       return;
@@ -4099,17 +4238,19 @@ function handleOnlineDecisionPrompt(msg){
       online.decisionAbort?.();
       const abort=()=>cancelFlightPick(null);
       online.decisionAbort=abort;
-      const chosen=await pickFlightTileOnBoard(p,opts,{timeoutMs:msg.timeoutMs||45000,fallbackVal:null,fromPos:msg.fromPos??p.pos});
+      if(!msg.retry)online.net?.sendDecisionShown(msg.decisionId);
+      if(msg.errorReason)showCenterNotice(`⚠️ ${msg.errorReason}`,'err',4200);
+      const chosen=await pickFlightTileOnBoard(p,opts,{timeoutMs:msg.timeoutMs||60000,fallbackVal:null,fromPos:msg.fromPos??p.pos});
       if(online.decisionAbort===abort)online.decisionAbort=null;
-      if(chosen===null||online.pendingDecisionId!==msg.decisionId)return;
+      if(chosen===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'flight',{tileIndex:chosen});
       return;
     }
     if(msg.kind==='festival'){
       const owned=(msg.options||[]).map(i=>E.board.tile(i)).filter(Boolean);
-      const v=await onlineModal(buildFestivalModalHtml(p,E.board,owned));
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      const v=await onlineModal(buildFestivalModalHtml(p,E.board,owned),modalOpts);
+      if(v===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'festival',{tileIndex:+v});
       return;
@@ -4117,10 +4258,10 @@ function handleOnlineDecisionPrompt(msg){
     if(msg.kind==='island'){
       const hasCard=!!msg.hasEscapeCard;
       const canBail=msg.canBail!==undefined?!!msg.canBail:p.cash>=BAIL_COST;
-      const v=await onlineModal(`<div class="deed"><div class="deed-band" style="background:#1f7a6d"><div class="eyebrow">Kayıp Ada · ${escHtml(shortName(p))}</div><h2>Adadan Nasıl Çıkalım?</h2></div>
-        <div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${msg.islandTurns??p.islandTurns} tur</b>. ${hasCard?'<b>Ada Çıkış Kartını</b> ücretsiz kullanabilir, ':''}${canBail?`${money(BAIL_COST)} feribot kefaleti ödeyebilir `:''}ya da çift zar deneyebilirsin.</div>
-        <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button>${canBail?`<button class="btn" data-v="bail">Kefalet · ${money(BAIL_COST)}</button>`:''}${hasCard?'<button class="btn" style="background:#6d28d9" data-v="card">⛵ Çıkış Kartı</button>':''}</div></div>`);
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+      const v=await onlineModal(`<div class="deed"><div class="deed-band" style="background:#1f7a6d"><div class="deed-band-l"><div class="eyebrow">Kayıp Ada · ${escHtml(shortName(p))}</div><h2>Adadan Nasıl Çıkalım?</h2></div></div>
+        <div class="deed-scroll"><div class="note" style="padding-top:12px">Kalan bekleme süresi: <b>${msg.islandTurns??p.islandTurns} tur</b>. ${hasCard?'<b>Ada Çıkış Kartını</b> ücretsiz kullanabilir, ':''}${canBail?`${money(BAIL_COST)} feribot kefaleti ödeyebilir `:''}ya da çift zar deneyebilirsin.</div></div>
+        <div class="deed-foot"><button class="btn ghost" data-v="roll">Çift Zar Dene</button>${canBail?`<button class="btn" data-v="bail">Kefalet · ${money(BAIL_COST)}</button>`:''}${hasCard?'<button class="btn" style="background:#6d28d9" data-v="card">⛵ Çıkış Kartı</button>':''}</div></div>`,modalOpts);
+      if(v===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'island',{choice:v,payBail:v==='bail'});
       return;
@@ -4129,12 +4270,12 @@ function handleOnlineDecisionPrompt(msg){
       const mine=(msg.options||[]).map(i=>E.board.tile(i)).sort((a,b)=>sellValue(a)-sellValue(b));
       const creditor=msg.creditorId?E.byId(msg.creditorId):null;
       const who=creditor?`${escHtml(trYonelme(shortName(creditor)))} kira`:'borç';
-      const v=await onlineModal(`<div class="deed"><div class="deed-band" style="background:#b53720"><div class="eyebrow">Borç Ödeme · ${escHtml(shortName(p))}</div><h2>Mülk Satışı Gerekli</h2></div>
-        <div class="debt-banner"><span>Kapanacak ${who} açığı</span><b>${money(msg.needed||0)}</b></div>
+      const v=await onlineModal(`<div class="deed"><div class="deed-band" style="background:#b53720"><div class="deed-band-l"><div class="eyebrow">Borç Ödeme · ${escHtml(shortName(p))}</div><h2>Mülk Satışı Gerekli</h2></div></div>
+        <div class="deed-scroll"><div class="debt-banner"><span>Kapanacak ${who} açığı</span><b>${money(msg.needed||0)}</b></div>
         <div class="note" style="padding-top:6px">Borcunu kapatmak için satacağın mülkü seç (yatırım değerinin yarısı nakit döner):</div>
-        <div class="pick-list">${mine.map(t=>`<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${t.name}<span class="pi-sub">${GROUPS[t.group].n} · ${t.type==='SpecialCity'?'Tatil Yeri':LEVEL_NAMES[t.level]}</span></span></span><span class="pi-v">+${money(sellValue(t))}</span></button>`).join('')}</div>
-        <div class="deed-foot"><button class="btn ghost" data-v="bankrupt">İflas Et</button></div></div>`);
-      if(v===null||online.pendingDecisionId!==msg.decisionId)return;
+        <div class="pick-list">${mine.map(t=>`<button class="pick-item" data-v="${t.index}"><span class="pi-l"><i class="pi-sw" style="background:${GROUPS[t.group].c}"></i><span>${t.name}<span class="pi-sub">${GROUPS[t.group].n} · ${t.type==='SpecialCity'?'Tatil Yeri':LEVEL_NAMES[t.level]}</span></span></span><span class="pi-v">+${money(sellValue(t))}</span></button>`).join('')}</div></div>
+        <div class="deed-foot"><button class="btn ghost" data-v="bankrupt">İflas Et</button></div></div>`,modalOpts);
+      if(v===null||isStale())return;
       online.pendingDecisionId=null;
       online.net?.sendIntent(msg.decisionId,'sell',{tileIndex:v==='bankrupt'?null:+v});
     }
@@ -4147,7 +4288,10 @@ function handleOnlineMessage(msg){
     case 'error':
       if(!$('#onlLobby').classList.contains('hidden'))showOnlineMsg('#onlLobbyMsg',msg.message||'Hata','err');
       else if(!$('#onlEntry').classList.contains('hidden'))showOnlineMsg('#onlMsg',msg.message||'Hata','err');
-      else log(`⚠️ ${msg.message||'Sunucu uyarısı'}`);
+      else{
+        log(`⚠️ ${msg.message||'Sunucu uyarısı'}`);
+        if(online.active&&!msg.retrySent)showCenterNotice(`⚠️ ${msg.message||'Sunucu uyarısı'}`,'err',4000);
+      }
       return;
     case 'joined':
       online.code=msg.code;online.seatIndex=msg.seatIndex;online.lobby=msg.lobby;
@@ -4172,7 +4316,7 @@ function handleOnlineMessage(msg){
       if(!$('#onlLobby').classList.contains('hidden'))renderOnlineLobby();
       return;
     case 'returned_lobby':
-      online.decisionAbort?.();online.decisionAbort=null;online.pendingDecisionId=null;
+      online.decisionAbort?.();online.decisionAbort=null;online.pendingDecisionId=null;online.activeWaitDecisionId=null;
       online.active=false;online.lobby=msg.lobby;online.seatsMeta=[];
       setOnlineBar(null);
       enterMenu().then(()=>{
@@ -4183,12 +4327,20 @@ function handleOnlineMessage(msg){
     case 'seat_status':
       online.lobby=msg.lobby||online.lobby;
       if(msg.lobby?.seats)online.seatsMeta=msg.lobby.seats;
-      if(online.active)renderPlayers();
+      if(online.active){
+        renderPlayers();
+        const nm=msg.lobby?.seats?.[msg.seatIndex]?.name||P[msg.seatIndex]?.name||'Oyuncu';
+        if(msg.seatIndex!==online.seatIndex){
+          showCenterNotice(msg.connected?`🔌 ${nm} yeniden bağlandı`:`🤖 ${nm} bağlantısı koptu — geçici bot devraldı`,'',3400);
+        }
+      }
       else if(!$('#onlLobby').classList.contains('hidden'))renderOnlineLobby();
       return;
     case 'game_started':
       online.active=true;
-      online.animQueue=startOnlineMatch(msg).catch(e=>console.error('Online start error:',e));
+      online.animQueue=startOnlineMatch(msg).then(()=>{
+        if(online.active&&E?.player)showTurnBanner(E.player);
+      }).catch(e=>console.error('Online start error:',e));
       return;
     case 'ev_log':
       if(online.active)log(msg.text);
@@ -4237,15 +4389,44 @@ function handleOnlineMessage(msg){
       return;
     case 'decision_wait':
       if(!online.active)return;
-      if(msg.seatIndex!==online.seatIndex)setOnlineBar(`⏳ ${msg.playerName} karar veriyor…`);
-      else setOnlineBar(null);
+      online.activeWaitDecisionId=msg.decisionId;
+      enqueueOnlineAnim(async()=>{
+        if(online.activeWaitDecisionId!==msg.decisionId)return;
+        const actor=msg.playerId?E.byId(msg.playerId):(Number.isInteger(msg.seatIndex)?P[msg.seatIndex]:null);
+        if(msg.kind==='roll'&&actor)showTurnBanner(actor);
+        if(msg.seatIndex!==online.seatIndex){
+          const verb=ONLINE_WAIT_VERBS[msg.kind]||'karar veriyor…';
+          setOnlineBar(`⏳ ${msg.playerName||actor?.name||'Oyuncu'} ${verb}`,false,{color:actor?.color||null});
+        }else{
+          setOnlineBar(null);
+        }
+      });
       return;
     case 'decision_closed':
       if(!online.active)return;
-      setOnlineBar(null);
+      if(online.activeWaitDecisionId===msg.decisionId){
+        online.activeWaitDecisionId=null;
+        setOnlineBar(null);
+      }
       if(online.pendingDecisionId===msg.decisionId){
         online.pendingDecisionId=null;
         online.decisionAbort?.();online.decisionAbort=null;
+      }
+      if(msg.reason==='timeout'){
+        const isMe=msg.seatIndex===online.seatIndex;
+        const desc=isMe
+          ?(msg.selfMessage||'Süren doldu, varsayılan karar uygulandı.')
+          :(msg.otherMessage||`${msg.playerName||'Oyuncu'} süre doldu — varsayılan karar uygulandı.`);
+        enqueueOnlineAnim(async()=>{
+          const p=msg.playerId?E.byId(msg.playerId):(Number.isInteger(msg.seatIndex)?P[msg.seatIndex]:null);
+          await showEventCard({
+            type:'DecisionTimeout',
+            player:p,
+            title:isMe?'SÜREN DOLDU!':'SÜRE DOLDU!',
+            description:desc,
+            extra:msg.timeoutLabel||'KARAR SÜRESİ DOLDU',
+          },3200);
+        });
       }
       return;
     case 'decision_prompt':
@@ -4260,7 +4441,9 @@ function handleOnlineMessage(msg){
         try{
           if(msg.state)await applyServerSnapshot(msg.state,{animate:false});
           const p=E.byId(msg.playerId);if(!p?.mesh)return;
-          renderPlayers();director.cut('hero',p.mesh);
+          renderPlayers();
+          showTurnBanner(p);
+          director.cut('hero',p.mesh);
           $('#dicetxt').textContent='';play(p,'Roll_Dice',{once:true});await sleep(650);
           if(sid!==sessionId)return;
           director.cut('dice',null);await throwDice(msg.d1,msg.d2);
@@ -4384,7 +4567,7 @@ function handleOnlineMessage(msg){
           if(sid===sessionId&&p.mesh){
             p.mesh.visible=false;
             if(hadImp){await sleep(IMPACT_GAP_MS);if(sid!==sessionId)return}
-            await showEventCard({type:'Bankrupt',player:p,title:'İFLAS!',description:`${p.name} tüm borçlarını ödeyemedi ve elendi. Mülkleri boşa çıktı.`},2300);
+            await showEventCard({type:'Bankrupt',player:p,title:'İFLAS!',description:`${p.name} tüm borçlarını ödeyemedi ve elendi. Mülkleri boşa çıktı.`},4500);
           }
         }finally{online.net?.sendAnimDone(msg.seq)}
       });

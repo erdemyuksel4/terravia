@@ -702,6 +702,7 @@ export class Engine{
       p.cash+=val;
       this.log(`🏚️ ${p.name}, borcunu ödemek için ${trBelirtme(tile.name)} ${formatK(val)} karşılığında sattı.`);
       this.h.changed();
+      await this.ev(p,tile,'PropertySold',`${tile.name.toUpperCase()} SATILDI`,`${p.name}, borcunu kapatmak için ${trBelirtme(tile.name)} sattı.`,val,'Borç Satışı');
     }
     if(p.cash<amount){p._shortfall=amount-p.cash;p.cash=0;p.bankrupt=true;return false}
     p.cash-=amount;
@@ -863,7 +864,10 @@ export class Engine{
     this.log(`🎲 ${p.name} zar attı: [${d1}] + [${d2}] = ${d1+d2}${dbl?' (ÇİFT ZAR!)':''}`);
     if(this.consec>=3){
       this.log(`🚨 3 kez ardışık çift! ${p.name} Kayıp Adaya sürgün edildi!`);
-      await this.sendToIsland(p);if(this.aborted)return;this.consec=0;this.advance();this.checkVictory();this.h.changed();return;
+      await this.sendToIsland(p);if(this.aborted)return;
+      await this.ev(p,this.board.tile(ISLAND),'IslandPrison','3 KEZ ÇİFT ZAR!',`${p.name} üst üste 3 kez çift zar attı ve Kayıp Ada'ya sürgün edildi!`,0,'Kayıp Ada');
+      if(this.aborted)return;
+      this.consec=0;this.advance();this.checkVictory();this.h.changed();return;
     }
     await this.movePlayer(p,d1+d2);
     if(this.aborted)return;
@@ -941,7 +945,7 @@ export class Engine{
         }
         await this.charge(p,tax,null);this.h.changed();
         this.log(`🏛️ ${p.name} toplam servetinin (%10 · ${formatK(wealth)}) vergisi olarak ${formatK(tax)} ödedi.`);
-        await this.ev(p,t,'TaxPaid','SERVET VERGİSİ (%10)',`Nakit ${formatK(cash)} + Mülk ${formatK(propVal)} = ${formatK(wealth)} toplam servet üzerinden %10 vergi.`,-tax,`Toplam Servet: ${formatK(wealth)}`);
+        await this.ev(p,t,'TaxPaid','SERVET VERGİSİ (%10)',`${p.name}, toplam serveti (${formatK(wealth)}) üzerinden %10 vergi ödedi (Nakit ${formatK(cash)} + Mülk ${formatK(propVal)}).`,-tax,`Toplam Servet: ${formatK(wealth)}`);
         await this.checkBroke(p,null);break;}
     }
   }
@@ -972,7 +976,7 @@ export class Engine{
       if(p.cash>=cost){
         this.modify(p,-cost);t.level=target;this.h.changed();
         this.log(`🔨 ${p.name}, ${t.name} üzerine ${LEVEL_NAMES[target]} inşa etti (${formatK(cost)})`);
-        await this.ev(p,t,'UpgradeBuilt',`${t.name.toUpperCase()} GELİŞTİRİLDİ!`,`${p.name}, ${t.name} üzerindeki tesisini geliştirdi (${LEVEL_NAMES[t.level]}).`,-cost);
+        await this.ev(p,t,'UpgradeBuilt',`${t.name.toUpperCase()} · ${LEVEL_NAMES[t.level].toUpperCase()}`,`${p.name}, ${t.name} üzerine ${LEVEL_NAMES[t.level]} dikti.`,-cost);
       }
     }
   }
@@ -1167,15 +1171,22 @@ export class Engine{
     this.log(`🏝️ ${p.name} adadan çıkmak için zar attı: [${d1}]+[${d2}]`);
     if(d1===d2){
       p.inIsland=false;p.islandTurns=0;this.log(`🎉 ÇİFT ZAR! ${p.name} adadan kaçtı!`);
+      this.h.changed();
+      await this.ev(p,this.board.tile(ISLAND),'IslandPrison','ADADAN KAÇTI!',`${p.name} çift zar (${d1}+${d2}) atarak Kayıp Ada'dan kurtuldu!`,0,'Çift Zar');
+      if(this.aborted)return;
       await this.movePlayer(p,d1+d2);await this.resolve(p);return;
     }
     p.islandTurns--;
     if(p.islandTurns<=0){
       await this.charge(p,BAIL_COST,null);p.inIsland=false;p.islandTurns=0;
       this.log(`⛵ ${p.name} süresi dolunca ${formatK(BAIL_COST)} kefalet ödeyerek adadan ayrıldı.`);
-      await this.ev(p,this.board.tile(ISLAND),'TaxPaid','KEFALET',`Kayıp Ada süresi doldu, ${formatK(BAIL_COST)} feribot ücreti ödendi.`,-BAIL_COST);
+      await this.ev(p,this.board.tile(ISLAND),'TaxPaid','KEFALET',`${p.name} Kayıp Ada süresini tamamladı ve ${formatK(BAIL_COST)} feribot ücreti ödeyerek çıktı.`,-BAIL_COST);
       if(p.bankrupt)await this.checkBroke(p,null);
-    }else this.log(`⏳ ${p.name} bu turu adada geçirdi (kalan: ${p.islandTurns}).`);
+    }else{
+      this.log(`⏳ ${p.name} bu turu adada geçirdi (kalan: ${p.islandTurns}).`);
+      this.h.changed();
+      await this.ev(p,this.board.tile(ISLAND),'IslandPrison','ADADA KALDI',`${p.name} çift zar atamadı (${d1}+${d2}) ve bu turu Kayıp Ada'da geçirdi (kalan: ${p.islandTurns} tur).`,0,'Kayıp Ada');
+    }
     this.h.changed();
   }
 

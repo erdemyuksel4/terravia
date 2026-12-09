@@ -72,96 +72,151 @@ html,body{height:100%;overflow:hidden;background:#d9c29a;color:var(--text);font-
 kbd{font:600 11px var(--ui);padding:2px 6px;border-radius:3px;background:var(--ink);color:#fff4d2;margin-left:8px}
 #dicetxt{font-family:var(--display);font-size:30px;font-weight:400;min-width:90px;text-align:center;color:var(--ink);text-shadow:2px 2px 0 #eab43a}
 
-#veil{position:fixed;inset:0;background:rgba(43,29,20,.45);display:none;align-items:center;justify-content:center;z-index:10}#veil.show{display:flex}
-.deed{width:340px;background:#fffaf0;color:var(--ink);border:4px solid var(--ink);border-radius:8px;overflow:hidden;box-shadow:8px 8px 0 var(--ink);transform:rotate(-1deg);animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
+#veil{position:fixed;inset:0;padding:12px;background:rgba(43,29,20,.48);display:none;align-items:center;justify-content:center;z-index:13;overflow:hidden}#veil.show{display:flex}
+#deedwrap{max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);display:flex;align-items:center;justify-content:center}
+.deed{width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;background:#fffaf0;color:var(--ink);border:4px solid var(--ink);border-radius:10px;overflow:hidden;box-shadow:8px 8px 0 var(--ink);transform:rotate(-.6deg);animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
 @keyframes pop{from{transform:translateY(24px) scale(.94);opacity:0}}
-.deed-band{padding:16px 20px 12px;color:#fff;border-bottom:4px solid var(--ink);display:flex;align-items:center;justify-content:space-between;gap:12px}.deed-band-l{min-width:0;flex:1}.deed-band .eyebrow{color:rgba(255,255,255,.85)}
-.deed-band h2{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.05;margin-top:3px;text-shadow:2px 2px 0 rgba(43,29,20,.5)}
-.deed-thumb{width:62px;height:62px;object-fit:contain;flex:none;background:rgba(255,255,255,.2);border-radius:10px;padding:4px;border:2px solid rgba(255,255,255,.45);filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
+.deed-band{flex:none;padding:14px 20px 11px;color:#fff;border-bottom:4px solid var(--ink);display:flex;align-items:center;justify-content:space-between;gap:12px}.deed-band-l{min-width:0;flex:1}.deed-band .eyebrow{color:rgba(255,255,255,.88)}
+.deed-band h2{font-family:var(--display);font-weight:400;font-size:28px;line-height:1.05;margin-top:3px;text-shadow:2px 2px 0 rgba(43,29,20,.5)}
+.deed-thumb{width:58px;height:58px;object-fit:contain;flex:none;background:rgba(255,255,255,.2);border-radius:10px;padding:4px;border:2px solid rgba(255,255,255,.45);filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
+.deed-err{flex:none;padding:8px 16px;background:#ffe0d8;border-bottom:2.5px solid #b53720;color:#7a1c0c;font:700 12.5px var(--ui);line-height:1.35;display:flex;align-items:center;gap:7px}
+.deed-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(122,102,80,.55) transparent}
+.deed-scroll::-webkit-scrollbar{width:6px}.deed-scroll::-webkit-scrollbar-thumb{background:rgba(122,102,80,.48);border-radius:6px}
 .deed-body{padding:4px 22px}
-.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:2px dotted #b9a47a;font-size:13.5px;color:var(--ink)}.row span:first-child{color:#5a4733}.row b{font-variant-numeric:tabular-nums}
-.row.cur{background:#eab43a;font-weight:800;margin:0 -22px;padding:8px 22px}
-.note{font-size:12px;color:#6b5640;padding:10px 22px 0;line-height:1.45}
-.deed-foot{padding:14px 22px 20px;display:flex;gap:8px;flex-wrap:wrap}.deed-foot .btn{flex:1;padding:9px 10px;font-size:14px;min-width:110px;white-space:nowrap}
+.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:2px dotted #b9a47a;font-size:13.5px;color:var(--ink)}.row span:first-child{color:#5a4733}.row b{font-variant-numeric:tabular-nums}
+.row.cur{background:#eab43a;font-weight:800;margin:0 -22px;padding:7px 22px}
+.note{font-size:12.5px;color:#5a4733;padding:10px 22px 10px;line-height:1.45}
+.deed-foot{flex:none;padding:12px 18px 14px;display:flex;gap:8px;flex-wrap:wrap;background:#fffaf0;border-top:2px solid rgba(43,29,20,.14)}.deed-foot .btn{flex:1 1 auto;padding:9px 12px;font-size:13.5px;min-width:max-content;white-space:nowrap}
 .deed-foot .btn.ghost{color:var(--ink);border-color:var(--ink)}
+.deed-timer{flex:none;display:flex;align-items:center;gap:10px;padding:6px 18px 8px;background:#efe3c4;border-top:2px solid rgba(43,29,20,.16);font:800 11.5px var(--ui);color:#4a3a2b;font-variant-numeric:tabular-nums}
+.deed-timer .dt-bar{flex:1;height:7px;border-radius:4px;background:rgba(43,29,20,.15);border:1.5px solid #2b1d14;overflow:hidden}
+.deed-timer .dt-bar i{display:block;height:100%;width:100%;background:repeating-linear-gradient(45deg,#1f7a6d 0 8px,#2a9686 8px 16px);transform-origin:left center;transition:width .18s linear}
+.deed-timer.low .dt-bar i{background:repeating-linear-gradient(45deg,#d6452a 0 8px,#b53720 8px 16px)}
+.deed-timer.low .dt-sec{color:#b52b17}
 
 /* =====================================================================
-   BILDIRIM KARTI (sabit, ortusmeyen konum: masaustunde sag-alt, mobilde alt-orta)
+   BILDIRIM KARTI (tum ekran boyutlarinda tam ortada, hafif karartmali)
    ===================================================================== */
 #evt{
-  position:fixed;right:20px;bottom:20px;left:auto;top:auto;z-index:11;display:none;
-  pointer-events:none;perspective:1100px;
+  position:fixed;inset:0;z-index:11;display:none;
+  align-items:center;justify-content:center;padding:16px;
+  pointer-events:none;perspective:1200px;
 }
-#evt.show{display:block;pointer-events:auto}
-#evt .ev-scrim{display:none}
+#evt.show{display:flex;pointer-events:auto}
+#evt .ev-scrim{
+  display:block;position:fixed;inset:0;z-index:0;
+  background:rgba(43,29,20,.34);
+  backdrop-filter:blur(1.5px);
+  animation:evScrimIn .18s ease both;
+}
+@keyframes evScrimIn{from{opacity:0}to{opacity:1}}
 #evt .ev-card{
-  position:relative;z-index:1;width:min(334px,calc(100vw - 24px));cursor:pointer;
-  background:#fffaf0;color:#2b1d14;border-radius:12px;overflow:hidden;
-  border:3.5px solid #2b1d14;box-shadow:0 16px 36px rgba(0,0,0,.32),6px 6px 0 #2b1d14;
-  animation:evPop .22s cubic-bezier(.2,.95,.3,1.12) both;
+  position:relative;z-index:1;width:min(420px,calc(100vw - 28px));
+  max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);
+  display:flex;flex-direction:column;cursor:pointer;
+  background:#fffaf0;color:#2b1d14;border-radius:14px;overflow:hidden;
+  border:4px solid #2b1d14;box-shadow:0 22px 48px rgba(0,0,0,.38),7px 7px 0 #2b1d14;
+  animation:evPop .24s cubic-bezier(.2,.95,.3,1.12) both;
 }
-@keyframes evPop{from{transform:translateY(18px) scale(.94);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes evPop{from{transform:translateY(16px) scale(.92);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
 #evt .ev-band{
-  padding:10px 15px 9px;color:#fff;border-bottom:3px solid #2b1d14;
+  flex:none;padding:13px 18px 11px;color:#fff;border-bottom:3.5px solid #2b1d14;
   display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
-#evt .ev-band .ey{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.92}
-#evt .ev-band h3{font-family:var(--display);font-size:20px;font-weight:400;line-height:1.1;margin-top:2px;text-shadow:1.5px 1.5px 0 rgba(0,0,0,.38)}
-#evt .ev-body{padding:12px 15px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+#evt .ev-band .ey{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.92}
+#evt .ev-band h3{font-family:var(--display);font-size:26px;font-weight:400;line-height:1.12;margin-top:3px;text-shadow:2px 2px 0 rgba(0,0,0,.38)}
+#evt .ev-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 20px 14px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
 #evt .ev-vis{
-  width:72px;height:72px;border-radius:13px;display:grid;place-items:center;
-  background:#f6edd6;border:2.5px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
+  width:82px;height:82px;border-radius:15px;display:grid;place-items:center;
+  background:#f6edd6;border:3px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
   overflow:hidden;flex:none;
 }
-#evt .ev-vis img{width:62px;height:62px;object-fit:contain}
-#evt .ev-vis .ev-em{font-size:38px;line-height:1}
-#evt .ev-desc{font-size:12.5px;font-weight:600;color:#4a3a2b;line-height:1.38;max-width:300px}
+#evt .ev-vis img{width:70px;height:70px;object-fit:contain}
+#evt .ev-vis .ev-em{font-size:44px;line-height:1}
+#evt .ev-desc{font-size:15px;font-weight:600;color:#3d2e20;line-height:1.44;max-width:370px}
 #evt .ev-amt{
-  font-family:var(--display);font-size:28px;font-weight:400;line-height:1;
-  font-variant-numeric:tabular-nums;padding:5px 14px;border-radius:9px;
-  border:2.5px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
+  font-family:var(--display);font-size:32px;font-weight:400;line-height:1;
+  font-variant-numeric:tabular-nums;padding:7px 18px;border-radius:10px;
+  border:3px solid #2b1d14;box-shadow:3px 3px 0 #2b1d14;
 }
 #evt .ev-amt.pos{background:#daf5e6;color:#146c35}
 #evt .ev-amt.neg{background:#ffe0d8;color:#b52b17}
 #evt .ev-who{
-  display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;
-  background:#efe3c4;border:2px solid #2b1d14;font-size:11.5px;font-weight:800;color:#2b1d14;
+  display:inline-flex;align-items:center;gap:7px;padding:4px 13px;border-radius:99px;
+  background:#efe3c4;border:2px solid #2b1d14;font-size:13px;font-weight:800;color:#2b1d14;
 }
-#evt .ev-who i{width:10px;height:10px;border-radius:50%;border:1.5px solid #2b1d14;flex:none}
+#evt .ev-who i{width:11px;height:11px;border-radius:50%;border:1.5px solid #2b1d14;flex:none}
 #evt .ev-foot{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:6px 12px;background:#efe3c4;border-top:2px solid rgba(43,29,20,.2);
-  font-size:10.5px;font-weight:700;color:#6f5b46;
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 14px;background:#efe3c4;border-top:2px solid rgba(43,29,20,.2);
+  font-size:11.5px;font-weight:700;color:#6f5b46;
 }
-#evt .ev-bar{height:4px;width:100%;background:rgba(43,29,20,.14);overflow:hidden}
+#evt .ev-bar{flex:none;height:5px;width:100%;background:rgba(43,29,20,.14);overflow:hidden}
 #evt .ev-bar i{display:block;height:100%;width:100%;background:#d6452a;transform-origin:left center}
 
-/* Sans karti: ozel altin-bordo tasarim ve 3D flip animasyonu */
+/* Sans karti: ozel altin-bordo tasarim ve 3D flip animasyonu (ortada) */
 #evt .ev-flip{
-  position:relative;z-index:1;width:min(334px,calc(100vw - 24px));cursor:pointer;
+  position:relative;z-index:1;width:min(420px,calc(100vw - 28px));cursor:pointer;
   transform-style:preserve-3d;
-  animation:chanceFlip .54s cubic-bezier(.2,.85,.25,1.08) both;
+  animation:chanceFlip .62s cubic-bezier(.2,.85,.25,1.08) both;
 }
 @keyframes chanceFlip{
   0%{transform:scale(.8) rotateY(180deg) rotateZ(-3deg);opacity:.2}
-  45%{transform:scale(1.03) rotateY(90deg) rotateZ(2deg);opacity:1}
+  45%{transform:scale(1.04) rotateY(90deg) rotateZ(2deg);opacity:1}
   100%{transform:scale(1) rotateY(0deg) rotateZ(0deg);opacity:1}
 }
 #evt .ev-face-back{
-  position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg);
+  position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:rotateY(180deg);
   border-radius:14px;border:4px solid #2b1d14;
   background:repeating-linear-gradient(135deg,#9e2622 0 12px,#851d1a 12px 24px);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  box-shadow:0 16px 36px rgba(0,0,0,.38),6px 6px 0 #2b1d14;
+  box-shadow:0 22px 48px rgba(0,0,0,.42),7px 7px 0 #2b1d14;
 }
 #evt .ev-face-back::before{
   content:'';position:absolute;inset:12px;border:3px solid #f5cb5c;border-radius:8px;pointer-events:none;
 }
-#evt .ev-face-back .q{font-family:var(--display);font-size:92px;color:#ffd76a;line-height:1;text-shadow:4px 4px 0 #2b1d14}
-#evt .ev-face-back .lbl{font-family:var(--display);font-size:20px;letter-spacing:.14em;color:#fff4d2;text-shadow:2px 2px 0 #2b1d14}
-#evt .ev-flip .ev-card{animation:none;backface-visibility:hidden;border:4px solid #2b1d14;background:linear-gradient(180deg,#fff9e6,#f7e5b4)}
+#evt .ev-face-back .q{font-family:var(--display);font-size:96px;color:#ffd76a;line-height:1;text-shadow:4px 4px 0 #2b1d14}
+#evt .ev-face-back .lbl{font-family:var(--display);font-size:22px;letter-spacing:.14em;color:#fff4d2;text-shadow:2px 2px 0 #2b1d14}
+#evt .ev-flip .ev-card{width:100%;animation:none;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:rotateY(0deg);border:4px solid #2b1d14;background:linear-gradient(180deg,#fff9e6,#f7e5b4)}
 #evt .ev-flip .ev-band{background:linear-gradient(135deg,#c93628,#e06d24);border-bottom:3.5px solid #2b1d14}
 #evt .ev-flip .ev-vis{background:#fff4cc;border-color:#b53720}
+
+/* Sira degisimi duyurusu (ortada, tiklamayi engellemez) */
+#turnBanner{
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);
+  z-index:10;pointer-events:none!important;opacity:0;
+  display:flex;align-items:center;gap:14px;
+  padding:14px 28px 14px 20px;min-width:250px;max-width:min(440px,calc(100vw - 32px));
+  background:#fffaf0;color:#2b1d14;
+  border:4px solid #2b1d14;border-left:12px solid var(--tb-col,#d6452a);
+  border-radius:14px;
+  box-shadow:0 18px 40px rgba(43,29,20,.34),7px 7px 0 #2b1d14,0 0 0 4px rgba(255,250,240,.55);
+  transition:opacity .22s ease,transform .26s cubic-bezier(.2,.95,.3,1.15);
+}
+#turnBanner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#turnBanner.mine{background:linear-gradient(180deg,#fff9e0,#ffefc2)}
+#turnBanner .tb-dot{
+  width:32px;height:32px;border-radius:50%;flex:none;
+  background:var(--tb-col,#d6452a);border:3px solid #2b1d14;
+  box-shadow:2px 2px 0 #2b1d14;
+}
+#turnBanner .tb-txt{min-width:0}
+#turnBanner .tb-ey{font:800 11px var(--ui);letter-spacing:.12em;text-transform:uppercase;color:#6f5b46}
+#turnBanner .tb-main{font-family:var(--display);font-size:28px;font-weight:400;line-height:1.1;color:#2b1d14;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#turnBanner.mine .tb-main{color:var(--tb-col,#d6452a);text-shadow:1.5px 1.5px 0 #2b1d14}
+
+/* Merkezi uyari / reddedilen karar bildirimi (tiklamayi engellemez) */
+#centerNotice{
+  position:fixed;left:50%;top:18%;transform:translate(-50%,-10px) scale(.95);
+  z-index:15;pointer-events:none!important;opacity:0;
+  max-width:min(460px,calc(100vw - 28px));padding:12px 20px;
+  background:#fff4d2;color:#2b1d14;border:3.5px solid #2b1d14;border-radius:11px;
+  box-shadow:0 14px 30px rgba(0,0,0,.3),5px 5px 0 #2b1d14;
+  font:700 14.5px var(--ui);text-align:center;line-height:1.38;
+  transition:opacity .2s ease,transform .22s cubic-bezier(.2,.9,.3,1.15);
+}
+#centerNotice.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#centerNotice.err{background:#ffe0d8;border-color:#b53720;color:#7a1c0c;box-shadow:0 14px 30px rgba(0,0,0,.32),5px 5px 0 #7a1c0c}
 
 #pickHint,#flightBar{
   position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:12;
@@ -430,7 +485,7 @@ body.posing #hud,body.posing #rollbtn,body.posing #dicetxt,body.posing #turnlabe
 /* =====================================================================
    OYUN MENULERI: ANA MENU, KURULUM, NASIL OYNANIR, AYARLAR, DURAKLAT, OYUN SONU
    ===================================================================== */
-body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,body.in-menu #turnlabel,body.in-menu #rollbtn,body.in-menu #dicetxt,body.in-menu #timer,body.in-menu .tag,body.in-menu #evt,body.in-menu #pickHint,body.in-menu #flightBar,body.in-menu #tip,body.in-menu #inv-menu,body.in-menu #inv-defend-bar{display:none!important}
+body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,body.in-menu #turnlabel,body.in-menu #rollbtn,body.in-menu #dicetxt,body.in-menu #timer,body.in-menu .tag,body.in-menu #evt,body.in-menu #pickHint,body.in-menu #flightBar,body.in-menu #tip,body.in-menu #inv-menu,body.in-menu #inv-defend-bar,body.in-menu #onlineBar,body.in-menu #turnBanner,body.in-menu #centerNotice{display:none!important}
 .turn-pill{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:10.5px;font-weight:800;letter-spacing:.04em;background:#eab43a;color:#2b1d14;border:1.5px solid #2b1d14;vertical-align:1px}
 
 /* Ana Menu */
@@ -457,8 +512,19 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 
 /* Modal boyutlari (Kurulum, Online, Ayarlar, Nasil Oynanir, Duraklat) */
 #setup,#online,#howto,#settings,#pause{z-index:22}
-#onlineBar{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:8;padding:7px 16px;font:700 13px var(--ui);display:flex;align-items:center;gap:8px;white-space:nowrap}
-#onlineBar.warn{background:#ffe0d8;color:#7a1c0c;border-color:#b53720}
+#onlineBar{
+  position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9;
+  padding:10px 22px;font:800 15.5px var(--ui);color:#2b1d14;
+  background:#fff4d2;border:3px solid #2b1d14;border-radius:99px;
+  box-shadow:0 8px 22px rgba(43,29,20,.24),4px 4px 0 #2b1d14;
+  display:flex;align-items:center;gap:10px;white-space:nowrap;
+  max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none;
+}
+#onlineBar .ob-dot{width:13px;height:13px;border-radius:50%;border:2px solid #2b1d14;flex:none;animation:obPulse 1.2s ease-in-out infinite}
+@keyframes obPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.22);opacity:.72}}
+#onlineBar.warn{background:#ffe0d8;color:#7a1c0c;border-color:#b53720;box-shadow:0 8px 22px rgba(122,28,12,.22),4px 4px 0 #7a1c0c}
+body.posing #onlineBar{opacity:0!important}
 .onl-msg{padding:10px 13px;border-radius:8px;border:2px solid var(--m-border);background:var(--m-card);font-size:12.5px;font-weight:700;line-height:1.45}
 .onl-msg.err{background:#ffe0d8;border-color:#b53720;color:#7a1c0c}
 .onl-msg.ok{background:#daf5e6;border-color:#187a3b;color:#114d26}
@@ -537,7 +603,8 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 .pause-info{text-align:center;padding:8px 10px;background:var(--m-card);border:2px dashed var(--m-border);border-radius:8px;font-size:12.5px;font-weight:700;color:var(--m-muted)}
 
 /* Borc odeme & Festival karar listeleri */
-.pick-list{display:flex;flex-direction:column;gap:7px;padding:10px 20px 6px;max-height:290px;overflow-y:auto}
+.pick-list{display:flex;flex-direction:column;gap:7px;padding:10px 20px 10px;max-height:290px;overflow-y:auto}
+.deed-scroll .pick-list{max-height:none;overflow:visible}
 .pick-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 11px;border-radius:7px;border:2.5px solid #2b1d14;background:#fff4d2;color:#2b1d14;font:700 13px var(--ui);cursor:pointer;text-align:left;box-shadow:2px 2px 0 #2b1d14}
 .pick-item:hover{background:#eab43a}
 .pick-item .pi-l{display:flex;align-items:center;gap:8px;min-width:0}
@@ -611,12 +678,6 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   .pl{padding:7px 10px}
   #side{width:276px;top:14px;gap:8px}
   #hud{left:14px;bottom:14px;gap:12px;padding:9px 13px 9px 15px}
-  #evt{right:14px;bottom:16px}
-  #evt .ev-card,#evt .ev-flip{width:min(308px,calc(100vw - 24px))}
-}
-@media (max-width:1219px){
-  #evt{right:14px;bottom:94px}
-  #evt .ev-card,#evt .ev-flip{width:min(296px,calc(100vw - 24px))}
 }
 @media (max-width:1040px){
   .brand{left:12px;top:8px;font-size:19px;line-height:1.1}
@@ -630,15 +691,19 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   .btn{font-size:15px;padding:9px 16px}
   #dicetxt{font-size:22px;min-width:60px}
   .tag{display:none}
+  #onlineBar{font-size:14px;padding:8px 17px}
 }
 @media (max-width:900px){
-  #evt{left:50%;right:auto;bottom:80px;transform:translateX(-50%)}
-  #evt .ev-card,#evt .ev-flip{width:min(358px,calc(100vw - 16px))}
-  #evt .ev-vis{width:56px;height:56px}#evt .ev-vis img{width:48px;height:48px}#evt .ev-vis .ev-em{font-size:30px}
-  #evt .ev-body{padding:10px 13px 8px;gap:6px}
-  #evt .ev-amt{font-size:24px;padding:4px 12px}
+  #evt .ev-card,#evt .ev-flip{width:min(386px,calc(100vw - 24px))}
+  #evt .ev-band h3{font-size:22px}
+  #evt .ev-vis{width:66px;height:66px}#evt .ev-vis img{width:56px;height:56px}#evt .ev-vis .ev-em{font-size:36px}
+  #evt .ev-body{padding:12px 16px 10px;gap:8px}
+  #evt .ev-desc{font-size:14px}
+  #evt .ev-amt{font-size:27px;padding:5px 14px}
   #inv-toast{left:50%;bottom:80px;transform:translate(-50%,14px)}
   #inv-toast.show{transform:translate(-50%,0)}
+  #onlineBar{top:10px;font-size:13.5px;padding:7px 15px}
+  #turnBanner{padding:11px 22px 11px 16px}#turnBanner .tb-main{font-size:23px}
 }
 @media (max-width:640px){
   .brand{left:8px;top:6px;font-size:17px}
@@ -655,13 +720,41 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
   #turnlabel{min-width:86px}#turnlabel b{font-size:14px}
   .btn{font-size:13.5px;padding:7px 12px}.btn kbd{display:none}
   #dicetxt{font-size:18px;min-width:42px}
-  #evt{bottom:92px}
+  #onlineBar{top:42px;font-size:12.5px;padding:6px 13px}
+  #evt .ev-card,#evt .ev-flip{width:min(360px,calc(100vw - 20px))}
+  #evt .ev-band{padding:10px 14px 9px}#evt .ev-band h3{font-size:21px}
+  #evt .ev-desc{font-size:13.5px}
+  #evt .ev-amt{font-size:25px}
+  .deed{transform:none}
+  .deed-band{padding:11px 14px 9px}.deed-band h2{font-size:22px}.deed-thumb{width:46px;height:46px}
+  .deed-body{padding:4px 14px}.row.cur{margin:0 -14px;padding:7px 14px}
+  .note{padding:8px 14px}
+  .deed-foot{padding:10px 14px 12px;gap:6px}.deed-foot .btn{font-size:12.5px;padding:8px 10px;min-width:max-content}
 }
 @media (max-height:660px){
   .brand{top:8px;font-size:20px;line-height:1.1}
   #players{top:40px;gap:4px}
   .pl{padding:5px 9px}
   .tag{display:none}
+}
+@media (max-height:500px){
+  #veil{padding:8px}
+  #deedwrap{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+  .deed{width:min(580px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);transform:none}
+  .deed-band{padding:8px 14px 7px}.deed-band h2{font-size:20px}.deed-thumb{width:40px;height:40px}
+  .deed-body{padding:2px 16px}.row{padding:4.5px 0;font-size:12px}.row.cur{margin:0 -16px;padding:4.5px 16px}
+  .note{padding:6px 16px;font-size:11.5px;line-height:1.35}
+  .deed-foot{padding:8px 14px 9px;gap:6px}.deed-foot .btn{flex:1 1 auto;min-width:max-content;padding:6px 10px;font-size:12px}
+  .deed-timer{padding:4px 14px 6px;font-size:11px}
+  #evt{padding:8px}
+  #evt .ev-card,#evt .ev-flip{width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+  #evt .ev-band{padding:8px 14px 7px}#evt .ev-band h3{font-size:20px}
+  #evt .ev-body{padding:9px 14px 8px;gap:6px}
+  #evt .ev-vis{width:52px;height:52px}#evt .ev-vis img{width:44px;height:44px}#evt .ev-vis .ev-em{font-size:28px}
+  #evt .ev-desc{font-size:13px;line-height:1.35}
+  #evt .ev-amt{font-size:22px;padding:4px 12px}
+  #evt .ev-foot{padding:5px 12px;font-size:10.5px}
+  #turnBanner{padding:10px 20px 10px 14px}#turnBanner .tb-main{font-size:22px}#turnBanner .tb-dot{width:24px;height:24px}
 }
 </style>
 </head>
@@ -717,6 +810,8 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 </div>
 <div id="ledger" class="gg-ov" role="dialog" aria-modal="true" aria-label="Defter"><div class="gg-modal"></div></div>
 <div id="evt" role="status" aria-live="polite"></div>
+<div id="turnBanner" aria-live="polite"></div>
+<div id="centerNotice" role="alert" aria-live="assertive"></div>
 <div id="pickHint" class="panel hidden"></div>
 <div id="flightBar" class="panel hidden"></div>
 <div id="onlineBar" class="panel hidden"></div>
@@ -1136,6 +1231,6 @@ body.in-menu .brand,body.in-menu #players,body.in-menu #side,body.in-menu #hud,b
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
-<script type="module" src="./game.js?v=61"></script>
+<script type="module" src="./game.js?v=62"></script>
 </body>
 </html>

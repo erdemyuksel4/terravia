@@ -240,6 +240,7 @@ export class OnlineClient {
   startGame() { return this.send({ type: 'start_game' }); }
   returnLobby() { return this.send({ type: 'return_lobby' }); }
   sendIntent(decisionId, action, extra = {}) { return this.send({ type: 'intent', decisionId, action, ...extra }); }
+  sendDecisionShown(decisionId) { return this.send({ type: 'decision_shown', decisionId }); }
   sendAnimDone(seq) { return this.send({ type: 'anim_done', seq }); }
   sendInvestorCmd(cmd, investorId, targetSeat = -1) { return this.send({ type: 'investor_cmd', cmd, investorId, targetSeat }); }
   sendRaidStart(targetSeat) { return this.send({ type: 'raid_start', targetSeat }); }
